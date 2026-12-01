@@ -90,6 +90,9 @@ const maxProductPageSize = 50
 // maxUpstreamOrderQuantity 上游文档 §7 规定单次下单数量上限 100。
 const maxUpstreamOrderQuantity = 100
 
+// upstreamUserAgent 避免 Cloudflare 将 Go 默认 UA 识别为自动化请求并返回 1010。
+const upstreamUserAgent = "dujiao-next-a-station/1.0"
+
 // DujiaoNextAdapter Dujiao-Next 协议适配器
 type DujiaoNextAdapter struct {
 	baseURL    string
@@ -251,6 +254,7 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	if err != nil {
 		return "", fmt.Errorf("create download request: %w", err)
 	}
+	req.Header.Set("User-Agent", upstreamUserAgent)
 
 	resp, err := a.client.Do(req)
 	if err != nil {
@@ -338,6 +342,7 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 	req.Header.Set(HeaderTimestamp, fmt.Sprintf("%d", timestamp))
 	req.Header.Set(HeaderNonce, nonce)
 	req.Header.Set(HeaderSignature, signature)
+	req.Header.Set("User-Agent", upstreamUserAgent)
 	if bodyBytes != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

@@ -27,6 +27,24 @@ func newTestAdapter(t *testing.T, handler http.HandlerFunc) (*DujiaoNextAdapter,
 	return NewDujiaoNextAdapter(conn, t.TempDir()), server.Close
 }
 
+// TestRequestsUseExplicitUserAgent 上游经 Cloudflare 会拒绝 Go 默认 UA（1010）。
+func TestRequestsUseExplicitUserAgent(t *testing.T) {
+	var gotUserAgent string
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		gotUserAgent = r.Header.Get("User-Agent")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"items":[],"total":0,"page":1,"page_size":50}`))
+	})
+	defer closeFn()
+
+	if _, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 50}); err != nil {
+		t.Fatalf("ListProducts: %v", err)
+	}
+	if gotUserAgent != upstreamUserAgent {
+		t.Fatalf("User-Agent = %q, want %q", gotUserAgent, upstreamUserAgent)
+	}
+}
+
 // TestListProductsClampsPageSizeToDocMax 上游文档 §6.1 规定 page_size 最大 50，
 // 后台设置上限更高时适配器必须自行钳制，避免上游 400。
 func TestListProductsClampsPageSizeToDocMax(t *testing.T) {

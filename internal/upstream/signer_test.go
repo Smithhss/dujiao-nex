@@ -85,7 +85,7 @@ func TestParseTimestamp(t *testing.T) {
 	}
 }
 
-// TestSignV2FixedVector 校验上游《余额自动下单 API 接口文档 v2.0》§3.3 的固定测试向量。
+// TestSignV2FixedVector 校验上游《余额自动下单 API 接口文档 v2.1》§3.3 的固定测试向量。
 //
 // 注意：该文档正文粘贴的 secret 只有 112 位（"0123456789abcdef" × 7），
 // 但同段声明为 128 位；用 128 位（× 8）才能复现文档公布的签名（见 docs/reference 与计划附录 A）。

@@ -59,7 +59,7 @@ func md5Hex(data []byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// SignV2 生成上游《余额自动下单 API 接口文档 v2.0》要求的 HMAC-SHA256 签名。
+// SignV2 生成上游《余额自动下单 API 接口文档 v2.1》要求的 HMAC-SHA256 签名。
 //
 // canonical = METHOD + "\n" + PATH + "\n" + TIMESTAMP + "\n" + NONCE + "\n" + SHA256_HEX(RAW_BODY)
 //   - METHOD 大写；PATH 只含路径（不含域名与 query）；
