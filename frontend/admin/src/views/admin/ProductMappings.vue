@@ -98,6 +98,23 @@ const importExpandedIds = ref<Set<number>>(new Set())
 const importing = ref(false)
 const importProgress = ref({ done: 0, total: 0, success: 0 })
 
+// Bind existing product dialog
+const showBindModal = ref(false)
+const bindConnectionId = ref('')
+const bindLocalProductId = ref('')
+const bindUpstreamProductId = ref('')
+const bindPriority = ref('100')
+const bindLocalSearch = ref('')
+const bindUpstreamSearch = ref('')
+const bindLocalProducts = ref<AdminProduct[]>([])
+const bindUpstreamProducts = ref<UpstreamProduct[]>([])
+const bindUpstreamTotal = ref(0)
+const bindUpstreamPage = ref(1)
+const loadingBindLocalProducts = ref(false)
+const loadingBindUpstreamProducts = ref(false)
+const loadingMoreBindUpstream = ref(false)
+const binding = ref(false)
+
 // Upstream categories (for "by category" mode)
 const importViewMode = ref<'category' | 'flat'>('category')
 const upstreamCategories = ref<UpstreamCategory[]>([])
@@ -147,6 +164,24 @@ const getConnectionName = (connectionId: number) => {
   const conn = connections.value.find((c) => c.id === connectionId)
   return conn?.name || `#${connectionId}`
 }
+
+const filteredBindLocalProducts = computed(() => {
+  const keyword = bindLocalSearch.value.trim().toLowerCase()
+  if (!keyword) return bindLocalProducts.value
+  return bindLocalProducts.value.filter((product) => {
+    const title = getLocalizedText(product.title).toLowerCase()
+    return title.includes(keyword) || String(product.id).includes(keyword)
+  })
+})
+
+const filteredBindUpstreamProducts = computed(() => {
+  const keyword = bindUpstreamSearch.value.trim().toLowerCase()
+  if (!keyword) return bindUpstreamProducts.value
+  return bindUpstreamProducts.value.filter((product) => {
+    const title = getLocalizedText(product.title).toLowerCase()
+    return title.includes(keyword) || String(product.id).includes(keyword)
+  })
+})
 
 const getCategoryOptionLabel = (category: AdminCategory) => {
   return buildAdminCategoryPath(category, categoryMap.value, (item) => getLocalizedText(item.name))
@@ -358,6 +393,104 @@ const handleDelete = async (mapping: AdminProductMapping) => {
     fetchMappings(pagination.page)
     notifySuccess()
   } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) }
+}
+
+// --- Bind existing product ---
+
+const loadBindLocalProducts = async () => {
+  loadingBindLocalProducts.value = true
+  try {
+    const res = await adminAPI.getProducts({ page: 1, page_size: 100 })
+    bindLocalProducts.value = Array.isArray(res.data.data) ? res.data.data : []
+  } catch {
+    bindLocalProducts.value = []
+  } finally {
+    loadingBindLocalProducts.value = false
+  }
+}
+
+const loadBindUpstreamProducts = async (connectionId: string) => {
+  bindUpstreamProducts.value = []
+  bindUpstreamTotal.value = 0
+  bindUpstreamPage.value = 1
+  bindUpstreamSearch.value = ''
+  bindUpstreamProductId.value = ''
+  if (!connectionId) return
+  loadingBindUpstreamProducts.value = true
+  try {
+    const res = await adminAPI.getUpstreamProducts({ connection_id: connectionId, page: 1, page_size: upstreamPageSize })
+    const { items, total } = parseUpstreamResult(res)
+    bindUpstreamProducts.value = items
+    bindUpstreamTotal.value = total
+  } catch {
+    bindUpstreamProducts.value = []
+    bindUpstreamTotal.value = 0
+  } finally {
+    loadingBindUpstreamProducts.value = false
+  }
+}
+
+const loadMoreBindUpstreamProducts = async () => {
+  if (!bindConnectionId.value || loadingMoreBindUpstream.value || bindUpstreamProducts.value.length >= bindUpstreamTotal.value) return
+  loadingMoreBindUpstream.value = true
+  try {
+    const nextPage = bindUpstreamPage.value + 1
+    const res = await adminAPI.getUpstreamProducts({ connection_id: bindConnectionId.value, page: nextPage, page_size: upstreamPageSize })
+    const { items, total } = parseUpstreamResult(res)
+    bindUpstreamProducts.value.push(...items)
+    bindUpstreamTotal.value = total
+    bindUpstreamPage.value = nextPage
+  } catch { /* ignore */ } finally {
+    loadingMoreBindUpstream.value = false
+  }
+}
+
+const openBindModal = () => {
+  bindConnectionId.value = ''
+  bindLocalProductId.value = ''
+  bindUpstreamProductId.value = ''
+  bindPriority.value = '100'
+  bindLocalSearch.value = ''
+  bindUpstreamSearch.value = ''
+  bindUpstreamProducts.value = []
+  bindUpstreamTotal.value = 0
+  showBindModal.value = true
+  loadBindLocalProducts()
+}
+
+const closeBindModal = () => {
+  showBindModal.value = false
+}
+
+const handleBindExisting = async () => {
+  const connectionId = Number(bindConnectionId.value)
+  const localProductId = Number(bindLocalProductId.value)
+  const upstreamProductId = Number(bindUpstreamProductId.value)
+  const priority = Number(bindPriority.value)
+  if (!connectionId || !localProductId || !upstreamProductId) {
+    notifyError(t('productMappings.bind.required'))
+    return
+  }
+  if (!Number.isInteger(priority) || priority < 1) {
+    notifyError(t('productMappings.bind.invalidPriority'))
+    return
+  }
+  binding.value = true
+  try {
+    await adminAPI.bindExistingProductMapping({
+      connection_id: connectionId,
+      local_product_id: localProductId,
+      upstream_product_id: upstreamProductId,
+      priority,
+    })
+    notifySuccess(t('productMappings.bind.success'))
+    closeBindModal()
+    fetchMappings(1)
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+  } finally {
+    binding.value = false
+  }
 }
 
 // --- Import dialog ---
@@ -596,6 +729,8 @@ watch(importConnectionId, (value) => {
   fetchUpstreamCategories(value)
 })
 
+watch(bindConnectionId, (value) => loadBindUpstreamProducts(value))
+
 const BATCH_SIZE = 3
 
 const handleBatchImport = async () => {
@@ -672,8 +807,9 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('productMappings.title') }}</h1>
-      <div class="flex w-full gap-2 sm:w-auto">
+      <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         <Button variant="outline" class="w-full sm:w-auto" :disabled="refreshing" @click="refresh">{{ t('productMappings.refresh') }}</Button>
+        <Button variant="outline" class="w-full sm:w-auto" @click="openBindModal">{{ t('productMappings.bindButton') }}</Button>
         <Button class="w-full sm:w-auto" @click="openImportModal">{{ t('productMappings.importButton') }}</Button>
       </div>
     </div>
@@ -802,6 +938,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>{{ t('productMappings.columns.connection') }}: <span class="text-foreground">{{ getConnectionName(mapping.connection_id) }}</span></span>
               <span>{{ t('productMappings.detail.upstreamId') }}: <span class="font-mono text-foreground">{{ mapping.upstream_product_id }}</span></span>
+              <span>{{ t('productMappings.columns.priority') }}: <span class="font-mono text-foreground">{{ mapping.priority ?? 100 }}</span></span>
               <span>{{ t('productMappings.detail.localPrice') }}: <span class="font-mono text-foreground">{{ getLocalPriceRange(mapping) }}</span></span>
               <span>SKU: <span class="text-foreground">{{ getLocalSkuCount(mapping) }}</span></span>
               <span>{{ t('productMappings.columns.lastSynced') }}: {{ formatTime((mapping.last_synced_at ?? mapping.last_sync_at) as string | undefined) }}</span>
@@ -915,6 +1052,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             <!-- Mapping metadata -->
             <div class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
               <span>{{ t('productMappings.detail.mappingId') }}: <span class="font-mono text-foreground">{{ mapping.id }}</span></span>
+              <span>{{ t('productMappings.detail.priority') }}: <span class="font-mono text-foreground">{{ mapping.priority ?? 100 }}</span></span>
               <span>{{ t('productMappings.detail.createdAt') }}: {{ formatTime(mapping.created_at) }}</span>
               <span>{{ t('productMappings.detail.updatedAt') }}: {{ formatTime(mapping.updated_at) }}</span>
               <span v-if="mapping.product?.fulfillment_type">
@@ -937,6 +1075,88 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
         @change-page-size="changePageSize"
       />
     </div>
+
+    <!-- Bind Existing Product Dialog -->
+    <Dialog v-model:open="showBindModal" @update:open="(value: boolean) => { if (!value) closeBindModal() }">
+      <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-2xl p-4 sm:p-6">
+        <DialogHeader>
+          <DialogTitle>{{ t('productMappings.bindTitle') }}</DialogTitle>
+        </DialogHeader>
+        <p class="text-sm text-muted-foreground">{{ t('productMappings.bind.description') }}</p>
+        <div class="space-y-4">
+          <div>
+            <Label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.bind.connection') }}</Label>
+            <Select v-model="bindConnectionId">
+              <SelectTrigger class="h-9 w-full"><SelectValue :placeholder="t('productMappings.bind.selectConnection')" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="conn in connections" :key="conn.id" :value="String(conn.id)">{{ conn.name }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <Label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.bind.localProduct') }}</Label>
+            <Input v-model="bindLocalSearch" class="mb-2 h-9" :placeholder="t('productMappings.bind.localProductSearch')" />
+            <Select v-model="bindLocalProductId" :disabled="loadingBindLocalProducts">
+              <SelectTrigger class="h-9 w-full">
+                <SelectValue :placeholder="loadingBindLocalProducts ? t('admin.common.loading') : t('productMappings.bind.selectLocalProduct')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="product in filteredBindLocalProducts" :key="product.id" :value="String(product.id)">
+                  #{{ product.id }} {{ getLocalizedText(product.title) }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <p v-if="!loadingBindLocalProducts && filteredBindLocalProducts.length === 0" class="mt-1.5 text-xs text-muted-foreground">
+              {{ t('productMappings.bind.noLocalProducts') }}
+            </p>
+          </div>
+
+          <div>
+            <Label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.bind.upstreamProduct') }}</Label>
+            <Input v-model="bindUpstreamSearch" class="mb-2 h-9" :placeholder="t('productMappings.bind.upstreamProductSearch')" />
+            <Select v-model="bindUpstreamProductId" :disabled="!bindConnectionId || loadingBindUpstreamProducts">
+              <SelectTrigger class="h-9 w-full">
+                <SelectValue :placeholder="loadingBindUpstreamProducts ? t('admin.common.loading') : t('productMappings.bind.selectUpstreamProduct')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="product in filteredBindUpstreamProducts" :key="product.id" :value="String(product.id)">
+                  #{{ product.id }} {{ getLocalizedText(product.title) }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <div class="mt-1.5 flex items-center justify-between gap-3">
+              <p v-if="bindConnectionId && !loadingBindUpstreamProducts && filteredBindUpstreamProducts.length === 0" class="text-xs text-muted-foreground">
+                {{ t('productMappings.bind.noUpstreamProducts') }}
+              </p>
+              <span v-else />
+              <Button
+                v-if="bindUpstreamProducts.length > 0 && bindUpstreamProducts.length < bindUpstreamTotal"
+                size="sm"
+                variant="outline"
+                class="h-7 text-xs"
+                :disabled="loadingMoreBindUpstream"
+                @click="loadMoreBindUpstreamProducts"
+              >
+                {{ loadingMoreBindUpstream ? t('productMappings.import.loadingMore') : t('productMappings.bind.loadMoreUpstream') }}
+              </Button>
+            </div>
+          </div>
+
+          <div>
+            <Label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.bind.priority') }}</Label>
+            <Input v-model="bindPriority" type="number" min="1" step="1" class="h-9" />
+            <p class="mt-1.5 text-xs text-muted-foreground">{{ t('productMappings.bind.priorityHint') }}</p>
+          </div>
+        </div>
+        <div class="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:justify-end">
+          <Button variant="outline" class="w-full sm:w-auto" @click="closeBindModal">{{ t('admin.common.cancel') }}</Button>
+          <Button class="w-full sm:w-auto" :disabled="binding" @click="handleBindExisting">
+            {{ binding ? t('productMappings.bind.binding') : t('productMappings.bind.submit') }}
+          </Button>
+        </div>
+      </DialogScrollContent>
+    </Dialog>
 
     <!-- Import Dialog -->
     <Dialog v-model:open="showImportModal" @update:open="(value: boolean) => { if (!value) closeImportModal() }">

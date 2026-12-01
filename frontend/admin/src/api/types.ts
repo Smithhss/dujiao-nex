@@ -570,7 +570,9 @@ export interface AdminProductMapping {
   id: number
   connection_id: number
   local_product_id: number
+  priority: number
   upstream_product_id: number
+  upstream_fulfillment_type?: string
   upstream_sku_id: number
   upstream_product_name: string
   upstream_sku_name: string
