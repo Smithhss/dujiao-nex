@@ -63,6 +63,7 @@ type MemberLevelPricing interface {
 // LocalProductMappingReader 按本地商品 ID 读取上游映射。
 type LocalProductMappingReader interface {
 	GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error)
+	ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error)
 }
 
 // RelatedPostReader 是商品详情消费方所需的最小 Content 读取接口。

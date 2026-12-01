@@ -12,6 +12,8 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
+	"gorm.io/gorm"
 )
 
 // ── SubmitToUpstream tests ──
@@ -233,5 +235,229 @@ func TestHandleSubmitFailure_MaxRetriesExhausted(t *testing.T) {
 	db.First(&updatedOrder, order.ID)
 	if updatedOrder.Status != constants.OrderStatusPaid {
 		t.Errorf("expected order status %q, got %q", constants.OrderStatusPaid, updatedOrder.Status)
+	}
+}
+
+func TestSubmitToUpstreamFailsOverOnDefinitiveFailure(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-FAILOVER-001", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+
+	primaryCalls := 0
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		primaryCalls++
+		writeJSON(t, w, map[string]any{
+			"ok":            false,
+			"error_code":    "insufficient_balance",
+			"error_message": "balance is empty",
+		})
+	}))
+	defer primary.Close()
+
+	backupCalls := 0
+	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		backupCalls++
+		writeJSON(t, w, map[string]any{
+			"ok": true, "order_id": 999, "order_no": "UP-BACKUP-999",
+			"status": "accepted", "amount": "50.00", "currency": "CNY",
+		})
+	}))
+	defer backup.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	primaryConn := createActiveTestConnection(t, db, connSvc, "primary", primary.URL)
+	backupConn := createActiveTestConnection(t, db, connSvc, "backup", backup.URL)
+	createTestSourceMapping(t, db, primaryConn.ID, 10, 201, 0)
+	createTestSourceMapping(t, db, backupConn.ID, 20, 202, 10)
+
+	proc := createTestProcurementOrder(t, db, primaryConn.ID, order.ID, order.OrderNo, "pending")
+	svc := newTestProcurementService(db, connSvc)
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("SubmitToUpstream: %v", err)
+	}
+
+	var updated ProcurementOrder
+	if err := db.First(&updated, proc.ID).Error; err != nil {
+		t.Fatalf("reload procurement: %v", err)
+	}
+	if updated.Status != "accepted" || updated.ConnectionID != backupConn.ID {
+		t.Fatalf("expected accepted on backup source, got status=%s connection=%d", updated.Status, updated.ConnectionID)
+	}
+	if primaryCalls != 1 || backupCalls != 1 {
+		t.Fatalf("expected one call per source, got primary=%d backup=%d", primaryCalls, backupCalls)
+	}
+}
+
+func TestSubmitToUpstreamFailsOverOnAuthFailure(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-FAILOVER-AUTH-001", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error_code": "authentication_failed", "error_message": "bad key",
+		})
+	}))
+	defer primary.Close()
+	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, map[string]any{
+			"ok": true, "order_id": 1000, "order_no": "UP-BACKUP-1000",
+			"status": "accepted", "amount": "50.00", "currency": "CNY",
+		})
+	}))
+	defer backup.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	primaryConn := createActiveTestConnection(t, db, connSvc, "primary-auth", primary.URL)
+	backupConn := createActiveTestConnection(t, db, connSvc, "backup-auth", backup.URL)
+	createTestSourceMapping(t, db, primaryConn.ID, 10, 201, 10)
+	createTestSourceMapping(t, db, backupConn.ID, 20, 202, 10)
+
+	proc := createTestProcurementOrder(t, db, primaryConn.ID, order.ID, order.OrderNo, "pending")
+	svc := newTestProcurementService(db, connSvc)
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("SubmitToUpstream: %v", err)
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.Status != "accepted" || updated.ConnectionID != backupConn.ID {
+		t.Fatalf("expected accepted on backup source, got status=%s connection=%d", updated.Status, updated.ConnectionID)
+	}
+	var pausedPrimary siteconnectiondomain.Connection
+	if err := db.First(&pausedPrimary, primaryConn.ID).Error; err != nil {
+		t.Fatalf("reload primary connection: %v", err)
+	}
+	if pausedPrimary.Status != constants.ConnectionStatusDisabled {
+		t.Fatalf("expected auth-failed source to be disabled, got %q", pausedPrimary.Status)
+	}
+}
+
+func TestSubmitToUpstreamDoesNotFailoverOnServerErrorOrRetry(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-NO-FAILOVER-001", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	primaryCalls := 0
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		primaryCalls++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error_code": "server_error", "error_message": "temporary",
+		})
+	}))
+	defer primary.Close()
+	backupCalls := 0
+	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		backupCalls++
+		writeJSON(t, w, map[string]any{"ok": true, "order_id": 1, "order_no": "SHOULD-NOT-RUN"})
+	}))
+	defer backup.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	primaryConn := createActiveTestConnection(t, db, connSvc, "primary-5xx", primary.URL)
+	backupConn := createActiveTestConnection(t, db, connSvc, "backup-5xx", backup.URL)
+	createTestSourceMapping(t, db, primaryConn.ID, 10, 201, 10)
+	createTestSourceMapping(t, db, backupConn.ID, 20, 202, 10)
+
+	proc := createTestProcurementOrder(t, db, primaryConn.ID, order.ID, order.OrderNo, "pending")
+	svc := newTestProcurementService(db, connSvc)
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("first SubmitToUpstream: %v", err)
+	}
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("retry SubmitToUpstream: %v", err)
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.ConnectionID != primaryConn.ID {
+		t.Fatalf("retry must stay on primary, got connection=%d", updated.ConnectionID)
+	}
+	if updated.Status != "failed" {
+		t.Fatalf("expected retryable failure status, got %s", updated.Status)
+	}
+	if primaryCalls != 2 || backupCalls != 0 {
+		t.Fatalf("expected no cross-source failover, got primary=%d backup=%d", primaryCalls, backupCalls)
+	}
+}
+
+func TestCreateForOrderUsesBackupWhenPrimaryStockInsufficient(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-CREATE-BACKUP-001", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	primaryConn := createActiveTestConnection(t, db, connSvc, "primary-stock", "http://127.0.0.1:1")
+	backupConn := createActiveTestConnection(t, db, connSvc, "backup-stock", "http://127.0.0.1:2")
+	createTestSourceMapping(t, db, primaryConn.ID, 10, 201, 0)
+	createTestSourceMapping(t, db, backupConn.ID, 20, 202, 10)
+
+	svc := newTestProcurementService(db, connSvc)
+	if err := svc.CreateForOrder(order.ID); err != nil {
+		t.Fatalf("CreateForOrder: %v", err)
+	}
+
+	var rows []ProcurementOrder
+	if err := db.Find(&rows).Error; err != nil {
+		t.Fatalf("list procurement orders: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected one procurement order, got %d", len(rows))
+	}
+	if rows[0].ConnectionID != backupConn.ID {
+		t.Fatalf("expected backup connection %d, got %d", backupConn.ID, rows[0].ConnectionID)
+	}
+}
+
+func createActiveTestConnection(t *testing.T, db *gorm.DB, connSvc *siteconnectionapp.Service, name, baseURL string) *siteconnectiondomain.Connection {
+	t.Helper()
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name:      name,
+		BaseURL:   baseURL,
+		ApiKey:    "key",
+		ApiSecret: "secret",
+		Protocol:  constants.ConnectionProtocolDujiaoNext,
+	})
+	if err != nil {
+		t.Fatalf("create connection %s: %v", name, err)
+	}
+	if err := db.Model(&siteconnectiondomain.Connection{}).
+		Where("id = ?", conn.ID).
+		Update("status", constants.ConnectionStatusActive).Error; err != nil {
+		t.Fatalf("activate connection %s: %v", name, err)
+	}
+	conn.Status = constants.ConnectionStatusActive
+	return conn
+}
+
+func createTestSourceMapping(t *testing.T, db *gorm.DB, connectionID uint, priority int, upstreamSKUID uint, stock int) {
+	t.Helper()
+	productMapping := &mappingdomain.Mapping{
+		ConnectionID:      connectionID,
+		LocalProductID:    1,
+		Priority:          priority,
+		UpstreamProductID: uint(1000 + priority),
+		IsActive:          true,
+		UpstreamStatus:    mappingdomain.UpstreamStatusActive,
+	}
+	if err := db.Create(productMapping).Error; err != nil {
+		t.Fatalf("create product mapping: %v", err)
+	}
+	if err := db.Create(&mappingdomain.SKUMapping{
+		ProductMappingID: productMapping.ID,
+		LocalSKUID:       1,
+		UpstreamSKUID:    upstreamSKUID,
+		UpstreamIsActive: true,
+		UpstreamStock:    stock,
+	}).Error; err != nil {
+		t.Fatalf("create sku mapping: %v", err)
+	}
+}
+
+func writeJSON(t *testing.T, w http.ResponseWriter, payload any) {
+	t.Helper()
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		t.Errorf("encode response: %v", err)
 	}
 }

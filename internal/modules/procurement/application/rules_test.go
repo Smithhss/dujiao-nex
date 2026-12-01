@@ -112,6 +112,7 @@ func TestIsRetryableErrorCode(t *testing.T) {
 		"unauthorized",
 		"forbidden",
 		"duplicate_order",
+		"out_of_stock",
 		"product_out_of_stock",
 	}
 	for _, code := range nonRetryable {
@@ -170,6 +171,8 @@ func TestIsRetryableErrorCodeAuthFailures(t *testing.T) {
 		"replay_detected", "idempotency_conflict",
 		"insufficient_balance", "insufficient_stock", "callback_not_supported",
 		"bad_request", "order_not_found",
+		"invalid_request", "payment_mode_not_supported", "product_not_supported",
+		"product_not_found", "wallet_order_not_enabled", "member_level_required", "api_paused",
 	}
 	for _, code := range nonRetryable {
 		if isRetryableErrorCode(code) {
@@ -181,6 +184,45 @@ func TestIsRetryableErrorCodeAuthFailures(t *testing.T) {
 	for _, code := range retryable {
 		if !isRetryableErrorCode(code) {
 			t.Fatalf("%s 应允许按指数退避重试", code)
+		}
+	}
+}
+
+func TestSelectFulfillmentCandidatePrefersPriorityAndStock(t *testing.T) {
+	candidates := []fulfillmentCandidate{
+		{ConnectionID: 1, Priority: 10, UpstreamStock: 0},
+		{ConnectionID: 2, Priority: 20, UpstreamStock: 5},
+	}
+	got, found := selectFulfillmentCandidate(candidates, 1)
+	if !found || got.ConnectionID != 2 {
+		t.Fatalf("expected backup with stock, got %+v found=%v", got, found)
+	}
+
+	candidates = []fulfillmentCandidate{
+		{ConnectionID: 1, Priority: 10, UpstreamStock: 5},
+		{ConnectionID: 2, Priority: 20, UpstreamStock: 5},
+	}
+	got, found = selectFulfillmentCandidate(candidates, 1)
+	if !found || got.ConnectionID != 1 {
+		t.Fatalf("expected primary when both have stock, got %+v found=%v", got, found)
+	}
+}
+
+func TestIsFailoverErrorCodeExcludesAmbiguousFailures(t *testing.T) {
+	for _, code := range []string{
+		"insufficient_balance",
+		"authentication_failed",
+		"product_unavailable",
+		"out_of_stock",
+		"product_out_of_stock",
+	} {
+		if !isFailoverErrorCode(code) {
+			t.Fatalf("expected %s to allow failover", code)
+		}
+	}
+	for _, code := range []string{"timeout", "rate_limited", "service_unavailable", "internal_error"} {
+		if isFailoverErrorCode(code) {
+			t.Fatalf("expected %s to remain on the current source", code)
 		}
 	}
 }

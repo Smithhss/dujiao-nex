@@ -7,10 +7,12 @@ import (
 
 type ProductSource interface {
 	GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error)
+	ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error)
 }
 
 type SKUReaderSource interface {
 	GetByLocalSKUID(skuID uint) (*mappingdomain.SKUMapping, error)
+	ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error)
 }
 
 type ProductReader struct{ source ProductSource }
@@ -30,10 +32,18 @@ func (r *ProductReader) FindConnectionID(productID uint) (uint, bool, error) {
 	return mapping.ConnectionID, true, nil
 }
 
+func (r *ProductReader) ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error) {
+	return r.source.ListByLocalProductID(productID)
+}
+
 func (r *SKUReader) FindUpstreamSKUID(skuID uint) (uint, bool, error) {
 	mapping, err := r.source.GetByLocalSKUID(skuID)
 	if err != nil || mapping == nil {
 		return 0, false, err
 	}
 	return mapping.UpstreamSKUID, true, nil
+}
+
+func (r *SKUReader) ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error) {
+	return r.source.ListByLocalSKUID(skuID)
 }

@@ -211,7 +211,11 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	mapping.UpstreamFulfillmentType = upFulfillment
 	mapping.UpstreamStatus = mappingdomain.UpstreamStatusActive
 	mapping.LastSyncedAt = &now
-	return s.mappings.Update(mapping)
+	if err := s.mappings.Update(mapping); err != nil {
+		return err
+	}
+	s.refreshLocalAvailability(mapping.LocalProductID)
+	return nil
 }
 
 func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, localProductID uint, conn *siteconnectiondomain.Connection, upProduct *upstream.UpstreamProduct) error {
@@ -257,13 +261,6 @@ func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, lo
 //   - mapping.UpstreamStatus 写入对应状态
 //   - status==deleted 时同时停用映射（IsActive=false），避免后续白白调上游
 func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status string, now time.Time) error {
-	// 本地商品下架
-	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
-	if err == nil && localProduct != nil && localProduct.IsActive {
-		localProduct.IsActive = false
-		_ = s.products.Update(localProduct)
-	}
-
 	// SKU 映射 + 本地 SKU 下架
 	skuMappings, _ := s.skuMappings.ListByProductMapping(mapping.ID)
 	for i := range skuMappings {
@@ -287,6 +284,7 @@ func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status
 	if err := s.mappings.Update(mapping); err != nil {
 		return err
 	}
+	s.refreshLocalAvailability(mapping.LocalProductID)
 
 	logger.Infow("upstream_product_unavailable",
 		"mapping_id", mapping.ID,
@@ -296,6 +294,78 @@ func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status
 		"status", status,
 	)
 	return nil
+}
+
+// refreshLocalAvailability reconciles local activation with all configured
+// sources. One source going offline must not disable a product still served by
+// another active source.
+func (s *Service) refreshLocalAvailability(localProductID uint) {
+	if localProductID == 0 {
+		return
+	}
+	mappings, err := s.mappings.ListByLocalProductID(localProductID)
+	if err != nil {
+		logger.Warnw("refresh_local_availability_mapping_failed",
+			"local_product_id", localProductID,
+			"error", err,
+		)
+		return
+	}
+
+	hasActiveSource := false
+	activeLocalSKUs := make(map[uint]bool)
+	for _, mapping := range mappings {
+		if !mapping.IsDeliverable() {
+			continue
+		}
+		skuMappings, listErr := s.skuMappings.ListByProductMapping(mapping.ID)
+		if listErr != nil {
+			continue
+		}
+		for _, skuMapping := range skuMappings {
+			if skuMapping.UpstreamIsActive {
+				hasActiveSource = true
+				activeLocalSKUs[skuMapping.LocalSKUID] = true
+			}
+		}
+	}
+
+	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(localProductID), 10))
+	if err != nil || localProduct == nil {
+		return
+	}
+	productChanged := false
+	if localProduct.IsMapped != hasActiveSource {
+		localProduct.IsMapped = hasActiveSource
+		productChanged = true
+	}
+	if hasActiveSource {
+		if localProduct.FulfillmentType != constants.FulfillmentTypeUpstream {
+			localProduct.FulfillmentType = constants.FulfillmentTypeUpstream
+			productChanged = true
+		}
+	} else {
+		if localProduct.FulfillmentType == constants.FulfillmentTypeUpstream {
+			localProduct.FulfillmentType = constants.FulfillmentTypeManual
+			localProduct.IsActive = false
+			productChanged = true
+		}
+	}
+	if productChanged {
+		_ = s.products.Update(localProduct)
+	}
+
+	localSKUs, err := s.skus.ListByProduct(localProductID, false)
+	if err != nil {
+		return
+	}
+	for i := range localSKUs {
+		shouldBeActive := activeLocalSKUs[localSKUs[i].ID]
+		if localSKUs[i].IsActive != shouldBeActive {
+			localSKUs[i].IsActive = shouldBeActive
+			_ = s.skus.Update(&localSKUs[i])
+		}
+	}
 }
 
 // SyncAllStock 同步所有活跃映射的库存（供定时任务调用）
@@ -358,10 +428,11 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 // 语义（失败优先安全开放，避免上游抖动导致全站不能下单）：
 //   - 该 SKU 没有上游映射 → 视为非上游商品，返回 nil（不做任何事）
 //   - 本地缓存 upstream_stock == -1 → 上游无限库存，返回 nil
-//   - 本地缓存 upstream_stock >= requiredQty → 缓存充足，返回 nil
-//   - 否则触发实时同步上游单品，再读缓存：
-//     · 同步失败 → 返回 nil（容忍上游抖动，让缓存继续兜底）
-//     · 同步后仍 < requiredQty → 返回 mappingcontract.ErrUpstreamStockInsufficient
+//   - 任一来源缓存 upstream_stock >= requiredQty → 缓存充足，返回 nil
+//   - 否则触发实时同步所有可用来源，再读缓存：
+//     · 全部同步失败 → 返回 nil（容忍上游抖动，让缓存继续兜底）
+//     · 部分同步失败且无来源证明充足 → 返回 nil（保留 fail-open 语义）
+//     · 所有可用来源同步后仍 < requiredQty → 返回 mappingcontract.ErrUpstreamStockInsufficient
 //
 // 后台 "pre_order_stock_check_enabled" 关闭时整个方法直接返回 nil。
 func (s *Service) EnsureUpstreamStockForOrder(localSKUID uint, requiredQty int) error {
@@ -377,47 +448,91 @@ func (s *Service) EnsureUpstreamStockForOrder(localSKUID uint, requiredQty int) 
 		}
 	}
 
-	skuMapping, err := s.skuMappings.GetByLocalSKUID(localSKUID)
+	skuMappings, err := s.skuMappings.ListByLocalSKUID(localSKUID)
 	if err != nil {
 		// 查库失败不阻断下单
-		logger.Warnw("preorder_stock_check_sku_mapping_lookup_failed", "local_sku_id", localSKUID, "error", err)
+		logger.Warnw("preorder_stock_check_sku_mappings_lookup_failed", "local_sku_id", localSKUID, "error", err)
 		return nil
 	}
-	if skuMapping == nil {
+	if len(skuMappings) == 0 {
 		// 没有上游映射 = 非上游商品
 		return nil
 	}
-	if skuMapping.UpstreamStock < 0 {
-		// 无限库存
-		return nil
-	}
-	if skuMapping.UpstreamStock >= requiredQty {
-		return nil
-	}
 
-	// 缓存库存不足 → 实时同步上游商品
-	if syncErr := s.SyncProduct(skuMapping.ProductMappingID); syncErr != nil {
-		// 上游抖动：fail-open，记录但不阻断下单
-		logger.Warnw("preorder_stock_check_realtime_sync_failed",
+	mappings, err := s.loadMappingsForSKUFulfillment(skuMappings)
+	if err != nil {
+		logger.Warnw("preorder_stock_check_product_mapping_lookup_failed",
 			"local_sku_id", localSKUID,
-			"product_mapping_id", skuMapping.ProductMappingID,
-			"required_qty", requiredQty,
-			"cached_stock", skuMapping.UpstreamStock,
-			"error", syncErr,
+			"error", err,
 		)
 		return nil
 	}
+	if stock, available := mappingdomain.BestAvailableSKUStock(localSKUID, mappings, skuMappings); available &&
+		(stock < 0 || stock >= requiredQty) {
+		return nil
+	}
 
-	// 重新读取最新缓存
-	refreshed, err := s.skuMappings.GetByLocalSKUID(localSKUID)
-	if err != nil || refreshed == nil {
+	synced := 0
+	syncFailed := 0
+	syncedMappingIDs := make(map[uint]bool, len(mappings))
+	for i := range mappings {
+		mapping := &mappings[i]
+		if !mapping.IsDeliverable() || syncedMappingIDs[mapping.ID] {
+			continue
+		}
+		syncedMappingIDs[mapping.ID] = true
+		synced++
+		if syncErr := s.SyncProduct(mapping.ID); syncErr != nil {
+			syncFailed++
+			logger.Warnw("preorder_stock_check_realtime_sync_failed",
+				"local_sku_id", localSKUID,
+				"product_mapping_id", mapping.ID,
+				"required_qty", requiredQty,
+				"error", syncErr,
+			)
+		}
+	}
+	if synced == 0 {
+		return mappingcontract.ErrUpstreamStockInsufficient
+	}
+
+	refreshedSKUMappings, err := s.skuMappings.ListByLocalSKUID(localSKUID)
+	if err != nil {
 		logger.Warnw("preorder_stock_check_refresh_failed", "local_sku_id", localSKUID, "error", err)
 		return nil
 	}
-	if refreshed.UpstreamStock < 0 || refreshed.UpstreamStock >= requiredQty {
+	refreshedMappings, err := s.loadMappingsForSKUFulfillment(refreshedSKUMappings)
+	if err != nil {
+		logger.Warnw("preorder_stock_check_mapping_refresh_failed", "local_sku_id", localSKUID, "error", err)
+		return nil
+	}
+	if stock, available := mappingdomain.BestAvailableSKUStock(localSKUID, refreshedMappings, refreshedSKUMappings); available &&
+		(stock < 0 || stock >= requiredQty) {
+		return nil
+	}
+	if syncFailed > 0 {
 		return nil
 	}
 	return mappingcontract.ErrUpstreamStockInsufficient
+}
+
+func (s *Service) loadMappingsForSKUFulfillment(skuMappings []mappingdomain.SKUMapping) ([]mappingdomain.Mapping, error) {
+	mappingIDs := make(map[uint]bool, len(skuMappings))
+	mappings := make([]mappingdomain.Mapping, 0, len(skuMappings))
+	for _, skuMapping := range skuMappings {
+		if mappingIDs[skuMapping.ProductMappingID] {
+			continue
+		}
+		mappingIDs[skuMapping.ProductMappingID] = true
+		mapping, err := s.mappings.GetByID(skuMapping.ProductMappingID)
+		if err != nil {
+			return nil, err
+		}
+		if mapping != nil {
+			mappings = append(mappings, *mapping)
+		}
+	}
+	return mappings, nil
 }
 
 // fullSyncIntervalFloor 强制全量同步的下限：任何情况下两次全量间隔至少 24h，
@@ -762,4 +877,5 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	mapping.UpstreamStatus = mappingdomain.UpstreamStatusActive
 	mapping.LastSyncedAt = now
 	_ = s.mappings.Update(mapping)
+	s.refreshLocalAvailability(mapping.LocalProductID)
 }

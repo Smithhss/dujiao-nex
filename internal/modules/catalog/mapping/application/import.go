@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,117 @@ func (s *Service) ImportUpstreamProduct(connectionID uint, upstreamProductID uin
 // ImportUpstreamProductWithAutoCategory 从上游导入商品，并按上游分类自动创建/匹配本地分类。
 func (s *Service) ImportUpstreamProductWithAutoCategory(connectionID uint, upstreamProductID uint, categoryID uint, slug string, autoCreateCategory bool) (*mappingdomain.Mapping, error) {
 	return s.importUpstreamProduct(connectionID, upstreamProductID, categoryID, slug, autoCreateCategory, nil)
+}
+
+// BindUpstreamProductToLocalProduct binds an upstream product to an existing
+// local product without cloning it or changing the local product's listing state.
+func (s *Service) BindUpstreamProductToLocalProduct(connectionID, localProductID, upstreamProductID uint, priority int) (*mappingdomain.Mapping, error) {
+	if connectionID == 0 || localProductID == 0 || upstreamProductID == 0 {
+		return nil, mappingcontract.ErrInvalidProductBinding
+	}
+	if priority <= 0 {
+		priority = 100
+	}
+
+	existingUpstream, err := s.mappings.GetByConnectionAndUpstreamID(connectionID, upstreamProductID)
+	if err != nil {
+		return nil, err
+	}
+	if existingUpstream != nil {
+		return nil, mappingcontract.ErrMappingAlreadyExists
+	}
+	existingSource, err := s.mappings.GetByConnectionAndLocalProductID(connectionID, localProductID)
+	if err != nil {
+		return nil, err
+	}
+	if existingSource != nil {
+		return nil, mappingcontract.ErrLocalProductSourceExists
+	}
+
+	conn, err := s.connections.GetByID(connectionID)
+	if err != nil {
+		return nil, err
+	}
+	if conn == nil {
+		return nil, siteconnectioncontract.ErrNotFound
+	}
+	adapter, err := s.connections.GetAdapter(conn)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	upProduct, err := adapter.GetProduct(ctx, upstreamProductID)
+	if err != nil {
+		if errors.Is(err, upstream.ErrUpstreamProductDeleted) || errors.Is(err, upstream.ErrUpstreamProductUnavailable) {
+			return nil, mappingcontract.ErrUpstreamProductNotFound
+		}
+		return nil, fmt.Errorf("fetch upstream product: %w", err)
+	}
+	if upProduct == nil || !upProduct.IsActive {
+		return nil, mappingcontract.ErrUpstreamProductNotFound
+	}
+
+	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(localProductID), 10))
+	if err != nil {
+		return nil, err
+	}
+	if localProduct == nil {
+		return nil, mappingcontract.ErrLocalProductNotFound
+	}
+	localSKUs, err := s.skus.ListByProduct(localProductID, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(localSKUs) == 0 {
+		return nil, mappingcontract.ErrNoSKUMappingMatched
+	}
+
+	now := time.Now()
+	upstreamFulfillmentType := upProduct.FulfillmentType
+	if upstreamFulfillmentType != constants.FulfillmentTypeAuto {
+		upstreamFulfillmentType = constants.FulfillmentTypeManual
+	}
+
+	var mapping *mappingdomain.Mapping
+	if err := s.transactions.WithinTransaction(func(repos mappingcontract.ImportRepositories) error {
+		mapping = &mappingdomain.Mapping{
+			ConnectionID:            connectionID,
+			LocalProductID:          localProductID,
+			Priority:                priority,
+			UpstreamProductID:       upstreamProductID,
+			UpstreamFulfillmentType: upstreamFulfillmentType,
+			UpstreamStatus:          mappingdomain.UpstreamStatusActive,
+			IsActive:                true,
+			LastSyncedAt:            &now,
+		}
+		if err := repos.Mappings.Create(mapping); err != nil {
+			return fmt.Errorf("create product mapping: %w", err)
+		}
+		skuMappings, err := buildSKUMappings(mapping.ID, localSKUs, upProduct.SKUs)
+		if err != nil {
+			return err
+		}
+		if len(skuMappings) == 0 {
+			return mappingcontract.ErrNoSKUMappingMatched
+		}
+		for i := range skuMappings {
+			if err := repos.SKUMappings.Create(&skuMappings[i]); err != nil {
+				return fmt.Errorf("create sku mapping: %w", err)
+			}
+		}
+		if err := repos.Products.QuickUpdate(strconv.FormatUint(uint64(localProductID), 10), map[string]interface{}{
+			"is_mapped":        true,
+			"fulfillment_type": constants.FulfillmentTypeUpstream,
+		}); err != nil {
+			return fmt.Errorf("update local product source flags: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return mapping, nil
 }
 
 // importUpstreamProduct 内部导入实现。catMap 可由批量入口预先注入以避免 N+1 的上游 ListCategories 调用；
@@ -264,8 +376,25 @@ func createSKUMappings(
 	if skuMappings == nil {
 		return nil
 	}
+	mappings, err := buildSKUMappings(mappingID, localSKUs, upstreamSKUs)
+	if err != nil {
+		return err
+	}
+	for i := range mappings {
+		if err := skuMappings.Create(&mappings[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func buildSKUMappings(
+	mappingID uint,
+	localSKUs []productdomain.ProductSKU,
+	upstreamSKUs []upstream.UpstreamSKU,
+) ([]mappingdomain.SKUMapping, error) {
 	if len(localSKUs) == 0 || len(upstreamSKUs) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	// 按 SKUCode 匹配
@@ -274,6 +403,7 @@ func createSKUMappings(
 		upstreamByCode[strings.ToLower(strings.TrimSpace(us.SKUCode))] = us
 	}
 
+	mappings := make([]mappingdomain.SKUMapping, 0, len(localSKUs))
 	for _, localSKU := range localSKUs {
 		code := strings.ToLower(strings.TrimSpace(localSKU.SKUCode))
 		upSKU, ok := upstreamByCode[code]
@@ -288,7 +418,7 @@ func createSKUMappings(
 
 		upPrice, _ := decimal.NewFromString(upSKU.PriceAmount)
 		now := time.Now()
-		skuMapping := &mappingdomain.SKUMapping{
+		mappings = append(mappings, mappingdomain.SKUMapping{
 			ProductMappingID: mappingID,
 			LocalSKUID:       localSKU.ID,
 			UpstreamSKUID:    upSKU.ID,
@@ -296,13 +426,9 @@ func createSKUMappings(
 			UpstreamIsActive: upSKU.IsActive,
 			UpstreamStock:    upSKU.StockQuantity,
 			StockSyncedAt:    &now,
-		}
-		if err := skuMappings.Create(skuMapping); err != nil {
-			return err
-		}
+		})
 	}
-
-	return nil
+	return mappings, nil
 }
 
 type upstreamWholesaleSKURef struct {

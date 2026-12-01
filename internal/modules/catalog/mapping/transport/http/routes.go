@@ -10,6 +10,7 @@ func RegisterAdminRoutes(admin gin.IRoutes, handler *AdminHandler) {
 	admin.GET("/product-mappings", handler.GetProductMappings)
 	admin.GET("/product-mappings/:id", handler.GetProductMapping)
 	admin.POST("/product-mappings/import", handler.ImportUpstreamProduct)
+	admin.POST("/product-mappings/bind-existing", handler.BindUpstreamProduct)
 	admin.POST("/product-mappings/batch-import", handler.BatchImportUpstreamProducts)
 	admin.POST("/product-mappings/:id/sync", handler.SyncProductMapping)
 	admin.PUT("/product-mappings/:id/status", handler.UpdateProductMappingStatus)

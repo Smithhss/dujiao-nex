@@ -20,6 +20,8 @@ type ListFilter struct {
 type MappingRepository interface {
 	GetByID(id uint) (*mappingdomain.Mapping, error)
 	GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error)
+	ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error)
+	GetByConnectionAndLocalProductID(connectionID, productID uint) (*mappingdomain.Mapping, error)
 	GetByConnectionAndUpstreamID(connectionID, upstreamProductID uint) (*mappingdomain.Mapping, error)
 	Create(mapping *mappingdomain.Mapping) error
 	Update(mapping *mappingdomain.Mapping) error
@@ -35,6 +37,8 @@ type MappingRepository interface {
 // SKUMappingRepository 是 SKU 映射持久化端口。
 type SKUMappingRepository interface {
 	GetByLocalSKUID(skuID uint) (*mappingdomain.SKUMapping, error)
+	ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error)
+	GetByProductMappingAndLocalSKUID(productMappingID, localSKUID uint) (*mappingdomain.SKUMapping, error)
 	ListByProductMapping(productMappingID uint) ([]mappingdomain.SKUMapping, error)
 	ListByProductMappingIDs(productMappingIDs []uint) ([]mappingdomain.SKUMapping, error)
 	Create(mapping *mappingdomain.SKUMapping) error

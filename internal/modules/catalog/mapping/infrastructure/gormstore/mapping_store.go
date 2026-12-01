@@ -48,7 +48,36 @@ func (r *MappingStore) GetByID(id uint) (*mappingdomain.Mapping, error) {
 
 func (r *MappingStore) GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error) {
 	var m mappingdomain.Mapping
-	if err := r.db.Where("deleted_at IS NULL AND local_product_id = ?", productID).First(&m).Error; err != nil {
+	if err := r.db.
+		Where("deleted_at IS NULL AND local_product_id = ?", productID).
+		Preload("Connection", "deleted_at IS NULL").
+		Order("CASE WHEN is_active THEN 0 ELSE 1 END, priority ASC, id ASC").
+		First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *MappingStore) ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error) {
+	var mappings []mappingdomain.Mapping
+	if err := r.db.
+		Where("deleted_at IS NULL AND local_product_id = ?", productID).
+		Preload("Connection", "deleted_at IS NULL").
+		Order("CASE WHEN is_active THEN 0 ELSE 1 END, priority ASC, id ASC").
+		Find(&mappings).Error; err != nil {
+		return nil, err
+	}
+	return mappings, nil
+}
+
+func (r *MappingStore) GetByConnectionAndLocalProductID(connectionID, productID uint) (*mappingdomain.Mapping, error) {
+	var m mappingdomain.Mapping
+	if err := r.db.
+		Where("deleted_at IS NULL AND connection_id = ? AND local_product_id = ?", connectionID, productID).
+		First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}
@@ -161,7 +190,11 @@ func (r *MappingStore) ListByLocalProductIDs(productIDs []uint) ([]mappingdomain
 		return nil, nil
 	}
 	var mappings []mappingdomain.Mapping
-	if err := r.db.Where("deleted_at IS NULL AND local_product_id IN ?", productIDs).Find(&mappings).Error; err != nil {
+	if err := r.db.
+		Where("deleted_at IS NULL AND local_product_id IN ?", productIDs).
+		Preload("Connection", "deleted_at IS NULL").
+		Order("local_product_id ASC, CASE WHEN is_active THEN 0 ELSE 1 END, priority ASC, id ASC").
+		Find(&mappings).Error; err != nil {
 		return nil, err
 	}
 	return mappings, nil

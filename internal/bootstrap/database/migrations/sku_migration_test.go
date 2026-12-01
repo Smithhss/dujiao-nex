@@ -10,6 +10,8 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
+	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -17,6 +19,7 @@ import (
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	"github.com/dujiao-next/internal/platform/database/gormdb"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
@@ -631,5 +634,76 @@ func TestAutoMigrateReplacesSupersededProcurementConstraintName(t *testing.T) {
 	assertModelIndexesExist(t, db, &procurementdomain.Order{})
 	if !db.Migrator().HasConstraint(&procurementdomain.Order{}, procurementOrderForeignKeyConstraint) {
 		t.Errorf("procurement index repair removed canonical constraint %s", procurementOrderForeignKeyConstraint)
+	}
+}
+
+type legacySingleSourceProductMappingSchema struct {
+	ID                uint `gorm:"primarykey"`
+	ConnectionID      uint `gorm:"index;not null"`
+	LocalProductID    uint `gorm:"uniqueIndex;not null"`
+	UpstreamProductID uint `gorm:"not null"`
+	IsActive          bool `gorm:"not null;default:true"`
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	DeletedAt         *time.Time `gorm:"index"`
+}
+
+func (legacySingleSourceProductMappingSchema) TableName() string { return "product_mappings" }
+
+func TestAutoMigrateRemovesLegacySingleSourceProductMappingConstraint(t *testing.T) {
+	db := setupRegistryMigrationTestDB(t)
+	if err := db.AutoMigrate(&legacySingleSourceProductMappingSchema{}); err != nil {
+		t.Fatalf("create legacy mapping schema: %v", err)
+	}
+	if !db.Migrator().HasIndex(&legacySingleSourceProductMappingSchema{}, productMappingLegacyLocalProductIndex) {
+		t.Fatalf("legacy unique index was not created")
+	}
+	if err := AutoMigrate(); err != nil {
+		t.Fatalf("auto migrate legacy mapping schema: %v", err)
+	}
+	if db.Migrator().HasIndex(&legacySingleSourceProductMappingSchema{}, productMappingLegacyLocalProductIndex) {
+		t.Fatalf("legacy unique index %s still exists", productMappingLegacyLocalProductIndex)
+	}
+	if !db.Migrator().HasIndex(&mappingdomain.Mapping{}, productMappingLocalProductIndex) {
+		t.Fatalf("replacement non-unique index %s does not exist", productMappingLocalProductIndex)
+	}
+
+	category := &categorydomain.Category{Slug: "multi-source-test", NameJSON: jsonmap.JSON{"zh-CN": "test"}}
+	if err := db.Create(category).Error; err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+	product := &productdomain.Product{
+		CategoryID:      category.ID,
+		Slug:            "multi-source-product",
+		TitleJSON:       jsonmap.JSON{"zh-CN": "test"},
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(100)),
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeUpstream,
+	}
+	if err := db.Create(product).Error; err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		conn := &siteconnectiondomain.Connection{
+			Name:      fmt.Sprintf("source-%d", i+1),
+			BaseURL:   fmt.Sprintf("https://source-%d.example.com", i+1),
+			ApiKey:    fmt.Sprintf("key-%d", i+1),
+			ApiSecret: fmt.Sprintf("secret-%d", i+1),
+			Protocol:  constants.ConnectionProtocolDujiaoNext,
+			Status:    "active",
+		}
+		if err := db.Create(conn).Error; err != nil {
+			t.Fatalf("create connection %d: %v", i+1, err)
+		}
+		row := &mappingdomain.Mapping{
+			ConnectionID:      conn.ID,
+			LocalProductID:    product.ID,
+			UpstreamProductID: 100 + conn.ID,
+			Priority:          i,
+			IsActive:          true,
+		}
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("create source %d after migration: %v", i+1, err)
+		}
 	}
 }

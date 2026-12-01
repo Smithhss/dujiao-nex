@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/dujiao-next/internal/constants"
@@ -11,6 +12,14 @@ import (
 
 	"github.com/google/uuid"
 )
+
+type fulfillmentCandidate struct {
+	ProductMappingID uint
+	ConnectionID     uint
+	UpstreamSKUID    uint
+	Priority         int
+	UpstreamStock    int
+}
 
 // CreateForOrder 为已支付订单创建采购单（上游交付类型）
 func (s *Service) CreateForOrder(orderID uint) error {
@@ -64,17 +73,25 @@ func (s *Service) createProcurementForSingleOrder(order *procurementdomain.Local
 	}
 	item := order.Items[0]
 
-	// 查找商品映射
-	connectionID, found, err := s.mappingRepo.FindConnectionID(item.ProductID)
+	candidates, err := s.loadFulfillmentCandidates(item.ProductID, item.SKUID)
 	if err != nil {
-		return fmt.Errorf("lookup product mapping: %w", err)
+		return fmt.Errorf("lookup fulfillment candidates: %w", err)
 	}
+	candidate, found := selectFulfillmentCandidate(candidates, item.Quantity)
 	if !found {
-		return fmt.Errorf("no product mapping for product %d", item.ProductID)
+		// 兼容尚未建立 SKU 映射的历史数据，提交阶段会给出明确错误。
+		connectionID, legacyFound, lookupErr := s.mappingRepo.FindConnectionID(item.ProductID)
+		if lookupErr != nil {
+			return fmt.Errorf("lookup product mapping: %w", lookupErr)
+		}
+		if !legacyFound {
+			return fmt.Errorf("no product mapping for product %d", item.ProductID)
+		}
+		candidate = fulfillmentCandidate{ConnectionID: connectionID}
 	}
 
 	procOrder := &procurementdomain.Order{
-		ConnectionID:    connectionID,
+		ConnectionID:    candidate.ConnectionID,
 		LocalOrderID:    order.ID,
 		LocalOrderNo:    order.OrderNo,
 		Status:          "pending",
@@ -90,7 +107,8 @@ func (s *Service) createProcurementForSingleOrder(order *procurementdomain.Local
 	logger.Infow("procurement_order_created",
 		"procurement_order_id", procOrder.ID,
 		"local_order_id", order.ID,
-		"connection_id", connectionID,
+		"connection_id", candidate.ConnectionID,
+		"product_mapping_id", candidate.ProductMappingID,
 	)
 
 	// 入队提交任务
@@ -104,6 +122,74 @@ func (s *Service) createProcurementForSingleOrder(order *procurementdomain.Local
 	}
 
 	return nil
+}
+
+func (s *Service) loadFulfillmentCandidates(productID, skuID uint) ([]fulfillmentCandidate, error) {
+	if productID == 0 || skuID == 0 {
+		return nil, nil
+	}
+	mappings, err := s.mappingRepo.ListByLocalProductID(productID)
+	if err != nil {
+		return nil, err
+	}
+	skuMappings, err := s.skuMapRepo.ListByLocalSKUID(skuID)
+	if err != nil {
+		return nil, err
+	}
+
+	upstreamSKUByMappingID := make(map[uint]uint, len(skuMappings))
+	stockByMappingID := make(map[uint]int, len(skuMappings))
+	for _, skuMapping := range skuMappings {
+		if !skuMapping.UpstreamIsActive {
+			continue
+		}
+		upstreamSKUByMappingID[skuMapping.ProductMappingID] = skuMapping.UpstreamSKUID
+		stockByMappingID[skuMapping.ProductMappingID] = skuMapping.UpstreamStock
+	}
+
+	candidates := make([]fulfillmentCandidate, 0, len(mappings))
+	for _, mapping := range mappings {
+		if !mapping.IsDeliverable() {
+			continue
+		}
+		upstreamSKUID, ok := upstreamSKUByMappingID[mapping.ID]
+		if !ok {
+			continue
+		}
+		candidates = append(candidates, fulfillmentCandidate{
+			ProductMappingID: mapping.ID,
+			ConnectionID:     mapping.ConnectionID,
+			UpstreamSKUID:    upstreamSKUID,
+			Priority:         mapping.Priority,
+			UpstreamStock:    stockByMappingID[mapping.ID],
+		})
+	}
+
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].Priority == candidates[j].Priority {
+			return candidates[i].ProductMappingID < candidates[j].ProductMappingID
+		}
+		return candidates[i].Priority < candidates[j].Priority
+	})
+	return candidates, nil
+}
+
+func selectFulfillmentCandidate(candidates []fulfillmentCandidate, quantity int) (fulfillmentCandidate, bool) {
+	if len(candidates) == 0 {
+		return fulfillmentCandidate{}, false
+	}
+	for _, candidate := range candidates {
+		if candidate.UpstreamStock < 0 || candidate.UpstreamStock >= quantity {
+			return candidate, true
+		}
+	}
+	best := candidates[0]
+	for _, candidate := range candidates[1:] {
+		if candidate.UpstreamStock > best.UpstreamStock {
+			best = candidate
+		}
+	}
+	return best, true
 }
 
 // hasUpstreamItems 检查订单是否包含上游交付类型的商品

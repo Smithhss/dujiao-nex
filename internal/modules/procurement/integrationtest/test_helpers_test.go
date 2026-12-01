@@ -120,6 +120,8 @@ func createTestProcurementOrder(t *testing.T, db *gorm.DB, connID, localOrderID 
 }
 
 func newTestProcurementService(db *gorm.DB, connections *siteconnectionapp.Service) *procurementapp.Service {
+	// Unit fixtures create connections directly and never run the ping flow.
+	_ = db.Model(&siteconnectiondomain.Connection{}).Where("1 = 1").Update("status", "active").Error
 	orders := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
 	return procurementapp.NewService(procurementapp.Options{
 		Repository:      procurementgormstore.New(db),

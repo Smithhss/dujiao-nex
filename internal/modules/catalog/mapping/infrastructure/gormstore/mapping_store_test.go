@@ -92,6 +92,51 @@ func createMapping(t *testing.T, store *MappingStore, connectionID, localProduct
 	return mapping
 }
 
+func TestMappingStoreAllowsMultipleSourcesAndOrdersByPriority(t *testing.T) {
+	store, _, db := setupMappingStoreTest(t)
+	product := createMappedProduct(t, db, "multi-source-product", "多源商品")
+
+	backup := createMapping(t, store, 1, product.ID, 1001, mappingdomain.UpstreamStatusActive, true)
+	backup.Priority = 200
+	if err := store.Update(backup); err != nil {
+		t.Fatalf("update backup priority: %v", err)
+	}
+	primary := createMapping(t, store, 2, product.ID, 2001, mappingdomain.UpstreamStatusActive, true)
+	primary.Priority = 10
+	if err := store.Update(primary); err != nil {
+		t.Fatalf("update primary priority: %v", err)
+	}
+	disabled := createMapping(t, store, 3, product.ID, 3001, mappingdomain.UpstreamStatusActive, false)
+	disabled.Priority = 1
+	if err := store.Update(disabled); err != nil {
+		t.Fatalf("update disabled priority: %v", err)
+	}
+
+	first, err := store.GetByLocalProductID(product.ID)
+	if err != nil {
+		t.Fatalf("get preferred mapping: %v", err)
+	}
+	if first == nil || first.ID != primary.ID {
+		t.Fatalf("preferred mapping = %#v, want active primary %d", first, primary.ID)
+	}
+
+	rows, err := store.ListByLocalProductID(product.ID)
+	if err != nil {
+		t.Fatalf("list mappings by local product: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("mapping count = %d, want 3", len(rows))
+	}
+	if rows[0].ID != primary.ID || rows[1].ID != backup.ID || rows[2].ID != disabled.ID {
+		t.Fatalf("mapping order = [%d %d %d], want [%d %d %d]", rows[0].ID, rows[1].ID, rows[2].ID, primary.ID, backup.ID, disabled.ID)
+	}
+
+	bySource, err := store.GetByConnectionAndLocalProductID(backup.ConnectionID, product.ID)
+	if err != nil || bySource == nil || bySource.ID != backup.ID {
+		t.Fatalf("get mapping by source = %#v, %v; want backup %d", bySource, err, backup.ID)
+	}
+}
+
 func TestMappingStoreListFiltersAndPaginates(t *testing.T) {
 	store, _, db := setupMappingStoreTest(t)
 
@@ -206,5 +251,50 @@ func TestMappingStoreDeleteHidesMappingFromEveryReadPath(t *testing.T) {
 	}
 	if ids, err := store.ListUpstreamIDsByConnection(mapping.ConnectionID); err != nil || len(ids) != 0 {
 		t.Fatalf("ListUpstreamIDsByConnection after delete = ids %v err %v; want empty", ids, err)
+	}
+}
+
+func TestPickDisplayMappingPrefersActivePrioritySource(t *testing.T) {
+	mappings := []mappingdomain.Mapping{
+		{ID: 1, Priority: 10, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive, UpstreamFulfillmentType: constants.FulfillmentTypeManual},
+		{ID: 2, Priority: 20, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive, UpstreamFulfillmentType: constants.FulfillmentTypeAuto},
+	}
+	skuMappings := []mappingdomain.SKUMapping{
+		{ProductMappingID: 1, LocalSKUID: 11, UpstreamIsActive: false},
+		{ProductMappingID: 2, LocalSKUID: 11, UpstreamIsActive: true},
+	}
+
+	got := mappingdomain.PickDisplayMapping(mappings, skuMappings)
+	if got == nil || got.ID != 2 {
+		t.Fatalf("expected active priority source 2, got %+v", got)
+	}
+}
+
+func TestBestAvailableSKUStockDoesNotSumAcrossSources(t *testing.T) {
+	mappings := []mappingdomain.Mapping{
+		{ID: 1, Priority: 10, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive},
+		{ID: 2, Priority: 20, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive},
+	}
+	skuMappings := []mappingdomain.SKUMapping{
+		{ProductMappingID: 1, LocalSKUID: 11, UpstreamIsActive: true, UpstreamStock: 3},
+		{ProductMappingID: 2, LocalSKUID: 11, UpstreamIsActive: true, UpstreamStock: 7},
+	}
+
+	stock, available := mappingdomain.BestAvailableSKUStock(11, mappings, skuMappings)
+	if !available || stock != 7 {
+		t.Fatalf("expected best single-source stock 7, got stock=%d available=%v", stock, available)
+	}
+}
+
+func TestMappingIsDeliverableRequiresActiveConnection(t *testing.T) {
+	mapping := mappingdomain.Mapping{
+		IsActive:       true,
+		UpstreamStatus: mappingdomain.UpstreamStatusActive,
+		Connection: &siteconnectiondomain.Connection{
+			Status: constants.ConnectionStatusDisabled,
+		},
+	}
+	if mapping.IsDeliverable() {
+		t.Fatal("expected disabled connection source to be unavailable")
 	}
 }

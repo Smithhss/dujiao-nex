@@ -72,6 +72,14 @@ func (r *failingSKUMappingRepo) GetByLocalSKUID(skuID uint) (*mappingdomain.SKUM
 	return nil, nil
 }
 
+func (r *failingSKUMappingRepo) ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error) {
+	return nil, nil
+}
+
+func (r *failingSKUMappingRepo) GetByProductMappingAndLocalSKUID(productMappingID, localSKUID uint) (*mappingdomain.SKUMapping, error) {
+	return nil, nil
+}
+
 func (r *failingSKUMappingRepo) ListByProductMapping(productMappingID uint) ([]mappingdomain.SKUMapping, error) {
 	return nil, nil
 }
@@ -263,6 +271,11 @@ func setupMappingWithUpstreamHandler(t *testing.T, dsn string, handler http.Hand
 	if err != nil {
 		t.Fatalf("create connection failed: %v", err)
 	}
+	if err := db.Model(&siteconnectiondomain.Connection{}).
+		Where("id = ?", conn.ID).
+		Update("status", constants.ConnectionStatusActive).Error; err != nil {
+		t.Fatalf("activate connection failed: %v", err)
+	}
 
 	mappingRepo := mappinggormstore.NewMappingStore(db)
 	skuMappingRepo := mappinggormstore.NewSKUMappingStore(db)
@@ -337,6 +350,52 @@ func TestSyncProductMarksDeletedWhenUpstreamSoftDeleted(t *testing.T) {
 	}
 	if skuMapping.UpstreamIsActive || skuMapping.UpstreamStock != 0 {
 		t.Fatalf("expected sku mapping to be marked unavailable, got is_active=%v stock=%d", skuMapping.UpstreamIsActive, skuMapping.UpstreamStock)
+	}
+}
+
+func TestSetActiveReconcilesLocalAvailability(t *testing.T) {
+	svc, db, mapping, cleanup := setupMappingWithUpstreamHandler(t,
+		"file:set_active_reconcile?mode=memory&cache=shared",
+		func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		},
+	)
+	defer cleanup()
+
+	if err := svc.SetActive(mapping.ID, false); err != nil {
+		t.Fatalf("disable mapping failed: %v", err)
+	}
+
+	var product productdomain.Product
+	if err := db.First(&product, mapping.LocalProductID).Error; err != nil {
+		t.Fatalf("load product failed: %v", err)
+	}
+	if product.IsMapped || product.IsActive || product.FulfillmentType != constants.FulfillmentTypeManual {
+		t.Fatalf("product should become unavailable after disabling the only source: %+v", product)
+	}
+
+	var sku productdomain.ProductSKU
+	if err := db.Where("product_id = ?", product.ID).First(&sku).Error; err != nil {
+		t.Fatalf("load sku failed: %v", err)
+	}
+	if sku.IsActive {
+		t.Fatalf("sku should be inactive when all sources are disabled")
+	}
+
+	if err := svc.SetActive(mapping.ID, true); err != nil {
+		t.Fatalf("enable mapping failed: %v", err)
+	}
+	if err := db.First(&product, mapping.LocalProductID).Error; err != nil {
+		t.Fatalf("reload product failed: %v", err)
+	}
+	if !product.IsMapped || product.FulfillmentType != constants.FulfillmentTypeUpstream {
+		t.Fatalf("product should recover upstream source flags: %+v", product)
+	}
+	if err := db.Where("product_id = ?", product.ID).First(&sku).Error; err != nil {
+		t.Fatalf("reload sku failed: %v", err)
+	}
+	if !sku.IsActive {
+		t.Fatalf("sku should recover when the source is enabled")
 	}
 }
 
@@ -640,6 +699,70 @@ func TestEnsureUpstreamStockReturnsNilWhenCachedStockSufficient(t *testing.T) {
 	}
 	if callCount != 0 {
 		t.Fatalf("expected zero upstream calls when cache is sufficient, got %d", callCount)
+	}
+}
+
+func TestEnsureUpstreamStockAcceptsStockFromBackupSource(t *testing.T) {
+	var callCount int
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		callCount++
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	}
+	svc, db, primary, cleanup := setupMappingWithUpstreamHandler(t,
+		"file:preorder_backup_stock?mode=memory&cache=shared",
+		handler,
+	)
+	defer cleanup()
+
+	var sku productdomain.ProductSKU
+	if err := db.First(&sku).Error; err != nil {
+		t.Fatalf("load sku failed: %v", err)
+	}
+	if err := db.Model(&mappingdomain.SKUMapping{}).
+		Where("product_mapping_id = ? AND local_sku_id = ?", primary.ID, sku.ID).
+		Update("upstream_stock", 0).Error; err != nil {
+		t.Fatalf("set primary stock failed: %v", err)
+	}
+
+	backupConn := siteconnectiondomain.Connection{
+		Name:      "backup",
+		BaseURL:   "http://127.0.0.1:1",
+		ApiKey:    "backup-key",
+		ApiSecret: "backup-secret",
+		Protocol:  constants.ConnectionProtocolDujiaoNext,
+		Status:    constants.ConnectionStatusActive,
+	}
+	if err := db.Create(&backupConn).Error; err != nil {
+		t.Fatalf("create backup connection failed: %v", err)
+	}
+	backupMapping := mappingdomain.Mapping{
+		ConnectionID:            backupConn.ID,
+		LocalProductID:          primary.LocalProductID,
+		Priority:                20,
+		UpstreamProductID:       202,
+		UpstreamFulfillmentType: constants.FulfillmentTypeAuto,
+		UpstreamStatus:          mappingdomain.UpstreamStatusActive,
+		IsActive:                true,
+	}
+	if err := db.Create(&backupMapping).Error; err != nil {
+		t.Fatalf("create backup mapping failed: %v", err)
+	}
+	if err := db.Create(&mappingdomain.SKUMapping{
+		ProductMappingID: backupMapping.ID,
+		LocalSKUID:       sku.ID,
+		UpstreamSKUID:    202,
+		UpstreamIsActive: true,
+		UpstreamStock:    5,
+	}).Error; err != nil {
+		t.Fatalf("create backup sku mapping failed: %v", err)
+	}
+
+	if err := svc.EnsureUpstreamStockForOrder(sku.ID, 1); err != nil {
+		t.Fatalf("expected backup source stock to satisfy order, got %v", err)
+	}
+	if callCount != 0 {
+		t.Fatalf("expected no upstream calls when backup cache is sufficient, got %d", callCount)
 	}
 }
 

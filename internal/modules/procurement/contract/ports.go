@@ -3,6 +3,7 @@ package contract
 import (
 	"time"
 
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 )
 
@@ -25,14 +26,17 @@ type OrderRepository interface {
 
 type ProductMappingReader interface {
 	FindConnectionID(productID uint) (connectionID uint, found bool, err error)
+	ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error)
 }
 
 type SKUMappingReader interface {
 	FindUpstreamSKUID(skuID uint) (upstreamSKUID uint, found bool, err error)
+	ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error)
 }
 
 type ConnectionProvider interface {
 	Open(connectionID uint) (UpstreamConnection, error)
+	Pause(connectionID uint) error
 }
 
 type Enqueuer interface {

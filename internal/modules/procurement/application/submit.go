@@ -32,17 +32,6 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		return procurementcontract.ErrStatusInvalid
 	}
 
-	// 获取连接和适配器
-	connection, err := s.connections.Open(procOrder.ConnectionID)
-	if err != nil {
-		s.markProcurementError(procOrder, fmt.Sprintf("load connection failed: %v", err))
-		return fmt.Errorf("load connection: %w", err)
-	}
-	if connection == nil {
-		s.rejectProcurement(procOrder, fmt.Sprintf("connection %d not found", procOrder.ConnectionID))
-		return nil // 永久性错误，不重试
-	}
-
 	// 加载本地订单获取 SKU 信息
 	localOrder, err := s.orderRepo.GetByID(procOrder.LocalOrderID)
 	if err != nil {
@@ -61,86 +50,157 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 
 	// 上游文档 §7：quantity 为正整数且 ≤100，超限属永久性错误，直接拒绝且不重试。
 	if item.Quantity < 1 || item.Quantity > maxUpstreamOrderQuantity {
-		return s.handleSubmitFailure(procOrder, connection,
-			fmt.Sprintf("quantity %d out of upstream limit (1..%d)", item.Quantity, maxUpstreamOrderQuantity), false)
+		s.rejectProcurement(procOrder,
+			fmt.Sprintf("quantity %d out of upstream limit (1..%d)", item.Quantity, maxUpstreamOrderQuantity))
+		return nil
 	}
 
-	// 查找 SKU 映射
-	upstreamSKUID, found, err := s.skuMapRepo.FindUpstreamSKUID(item.SKUID)
+	candidates, err := s.loadFulfillmentCandidates(item.ProductID, item.SKUID)
 	if err != nil {
-		s.markProcurementError(procOrder, fmt.Sprintf("lookup sku mapping failed: %v", err))
-		return fmt.Errorf("lookup sku mapping: %w", err)
+		s.markProcurementError(procOrder, fmt.Sprintf("lookup fulfillment candidates failed: %v", err))
+		return fmt.Errorf("lookup fulfillment candidates: %w", err)
 	}
-	if !found {
-		s.rejectProcurement(procOrder, fmt.Sprintf("no sku mapping for local sku %d", item.SKUID))
-		return nil // 永久性错误，不重试
-	}
-
-	// 构建上游请求
-	// 上游当前不支持 callback_url（传值会 400 callback_not_supported），
-	// 履约状态改由 PollUpstreamStatus / SyncAcceptedOrders 轮询获取。
-	req := procurementcontract.CreateOrderRequest{
-		SKUID:             upstreamSKUID,
-		Quantity:          item.Quantity,
-		DownstreamOrderNo: localOrder.OrderNo,
-		TraceID:           procOrder.TraceID,
+	if len(candidates) == 0 {
+		s.rejectProcurement(procOrder, fmt.Sprintf("no active sku mapping for local sku %d", item.SKUID))
+		return nil
 	}
 
-	// 传递人工表单数据（如有）
-	if len(item.ManualFormSubmissionJSON) > 0 {
-		req.ManualFormData = item.ManualFormSubmissionJSON
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	resp, err := connection.CreateOrder(ctx, req)
-	if err != nil {
-		// 401/403 等鉴权失败：不自动重试，交人工处理（上游协议硬要求）
-		retryable := !errors.Is(err, procurementcontract.ErrUpstreamAuthFailed)
-		return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", err), retryable)
-	}
-
-	if !resp.OK {
-		retryable := isRetryableErrorCode(resp.ErrorCode)
-		errMsg := resp.ErrorMessage
-		if errMsg == "" {
-			errMsg = resp.ErrorCode
+	startIndex := 0
+	for i := range candidates {
+		if candidates[i].ConnectionID == procOrder.ConnectionID {
+			startIndex = i
+			break
 		}
-		return s.handleSubmitFailure(procOrder, connection, errMsg, retryable)
+		if i == len(candidates)-1 {
+			if procOrder.Status == "failed" {
+				s.rejectProcurement(procOrder,
+					fmt.Sprintf("connection %d is no longer available after a prior upstream attempt", procOrder.ConnectionID))
+				return nil
+			}
+		}
 	}
 
-	// 成功：更新状态，重置 retry_count 用于轮询阶段
-	now := time.Now()
-	updates := map[string]interface{}{
-		"upstream_order_id": resp.OrderID,
-		"upstream_order_no": resp.OrderNo,
-		"upstream_amount":   resp.Amount,
-		"upstream_currency": resp.Currency,
-		"error_message":     "",
-		"retry_count":       0,
-		"updated_at":        now,
+	for i := startIndex; i < len(candidates); i++ {
+		candidate := candidates[i]
+		connection, openErr := s.connections.Open(candidate.ConnectionID)
+		if openErr != nil || connection == nil {
+			if procOrder.Status == "pending" && i+1 < len(candidates) {
+				logger.Warnw("procurement_source_failover",
+					"procurement_order_id", procOrder.ID,
+					"from_connection_id", candidate.ConnectionID,
+					"to_connection_id", candidates[i+1].ConnectionID,
+					"reason", "connection unavailable",
+				)
+				continue
+			}
+			if openErr != nil {
+				s.markProcurementError(procOrder, fmt.Sprintf("load connection failed: %v", openErr))
+				return fmt.Errorf("load connection: %w", openErr)
+			}
+			s.rejectProcurement(procOrder, fmt.Sprintf("connection %d not found", candidate.ConnectionID))
+			return nil
+		}
+
+		procOrder.ConnectionID = candidate.ConnectionID
+		req := procurementcontract.CreateOrderRequest{
+			SKUID:             candidate.UpstreamSKUID,
+			Quantity:          item.Quantity,
+			DownstreamOrderNo: localOrder.OrderNo,
+			TraceID:           procOrder.TraceID,
+		}
+		if len(item.ManualFormSubmissionJSON) > 0 {
+			req.ManualFormData = item.ManualFormSubmissionJSON
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		resp, createErr := connection.CreateOrder(ctx, req)
+		cancel()
+		if createErr != nil {
+			if errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed) {
+				pauseErr := s.connections.Pause(candidate.ConnectionID)
+				if pauseErr != nil {
+					logger.Warnw("procurement_source_pause_failed",
+						"procurement_order_id", procOrder.ID,
+						"connection_id", candidate.ConnectionID,
+						"error", pauseErr,
+					)
+				} else {
+					logger.Warnw("procurement_source_auth_paused",
+						"procurement_order_id", procOrder.ID,
+						"connection_id", candidate.ConnectionID,
+					)
+				}
+			}
+			canFailover := procOrder.Status == "pending" && i+1 < len(candidates) &&
+				errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed)
+			if canFailover {
+				s.notifyProcurementFailure(procOrder,
+					fmt.Sprintf("upstream connection %d authentication failed; automatic calls paused", candidate.ConnectionID))
+				logger.Warnw("procurement_source_failover",
+					"procurement_order_id", procOrder.ID,
+					"from_connection_id", candidate.ConnectionID,
+					"to_connection_id", candidates[i+1].ConnectionID,
+					"reason", "authentication failed",
+				)
+				continue
+			}
+			retryable := !errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed)
+			return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", createErr), retryable)
+		}
+
+		if !resp.OK {
+			errMsg := resp.ErrorMessage
+			if errMsg == "" {
+				errMsg = resp.ErrorCode
+			}
+			canFailover := procOrder.Status == "pending" && i+1 < len(candidates) &&
+				isFailoverErrorCode(resp.ErrorCode)
+			if canFailover {
+				logger.Warnw("procurement_source_failover",
+					"procurement_order_id", procOrder.ID,
+					"from_connection_id", candidate.ConnectionID,
+					"to_connection_id", candidates[i+1].ConnectionID,
+					"reason", resp.ErrorCode,
+				)
+				continue
+			}
+			return s.handleSubmitFailure(procOrder, connection, errMsg, isRetryableErrorCode(resp.ErrorCode))
+		}
+
+		// 成功：更新状态，重置 retry_count 用于轮询阶段
+		now := time.Now()
+		updates := map[string]interface{}{
+			"connection_id":     candidate.ConnectionID,
+			"upstream_order_id": resp.OrderID,
+			"upstream_order_no": resp.OrderNo,
+			"upstream_amount":   resp.Amount,
+			"upstream_currency": resp.Currency,
+			"error_message":     "",
+			"retry_count":       0,
+			"next_retry_at":     nil,
+			"updated_at":        now,
+		}
+		if err := s.procRepo.UpdateStatus(procOrder.ID, "accepted", updates); err != nil {
+			return fmt.Errorf("update procurement status: %w", err)
+		}
+
+		logger.Infow("procurement_order_accepted",
+			"procurement_order_id", procOrder.ID,
+			"connection_id", candidate.ConnectionID,
+			"upstream_order_id", resp.OrderID,
+			"upstream_order_no", resp.OrderNo,
+		)
+
+		_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
+			"updated_at": now,
+		})
+		if s.queue != nil {
+			_ = s.queue.EnqueuePoll(procOrder.ID, 30*time.Second)
+		}
+		return nil
 	}
-	if err := s.procRepo.UpdateStatus(procOrder.ID, "accepted", updates); err != nil {
-		return fmt.Errorf("update procurement status: %w", err)
-	}
 
-	logger.Infow("procurement_order_accepted",
-		"procurement_order_id", procOrder.ID,
-		"upstream_order_id", resp.OrderID,
-		"upstream_order_no", resp.OrderNo,
-	)
-
-	// 更新本地订单状态为 fulfilling
-	_ = s.orderRepo.UpdateStatus(localOrder.ID, constants.OrderStatusFulfilling, map[string]interface{}{
-		"updated_at": now,
-	})
-
-	// 入队轮询任务（30s 延迟，作为回调的 fallback）
-	if s.queue != nil {
-		_ = s.queue.EnqueuePoll(procOrder.ID, 30*time.Second)
-	}
-
+	s.rejectProcurement(procOrder, "all fulfillment sources were exhausted")
 	return nil
 }
 
@@ -219,6 +279,7 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 		nextRetry := now.Add(delay)
 
 		updates := map[string]interface{}{
+			"connection_id": procOrder.ConnectionID,
 			"retry_count":   procOrder.RetryCount + 1,
 			"next_retry_at": &nextRetry,
 			"error_message": errMsg,
@@ -245,6 +306,7 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 
 	// 不可重试或已达上限：拒绝
 	updates := map[string]interface{}{
+		"connection_id": procOrder.ConnectionID,
 		"error_message": errMsg,
 		"updated_at":    now,
 	}
@@ -274,27 +336,58 @@ func isRetryableErrorCode(code string) bool {
 		"unauthorized":         true,
 		"forbidden":            true,
 		"duplicate_order":      true,
+		"out_of_stock":         true,
 		"product_out_of_stock": true,
-		// 上游 v2 文档 §10 + 2026-09-22 实测（未鉴权时上游实际返回 authentication_failed）
-		"missing_auth_headers":   true,
-		"missing_nonce":          true,
-		"invalid_timestamp":      true,
-		"timestamp_expired":      true,
-		"invalid_nonce":          true,
-		"invalid_signature":      true,
-		"invalid_api_key":        true,
-		"user_disabled":          true,
-		"authentication_failed":  true,
-		"replay_detected":        true, // 需换新 nonce 重新签名，交人工确认后再试
-		"idempotency_conflict":   true,
-		"insufficient_stock":     true,
-		"cancel_not_allowed":     true,
-		"callback_not_supported": true,
+		// 上游 v2.1 文档 §10 + 2026-09-22 实测（未鉴权时上游实际返回 authentication_failed）
+		"missing_auth_headers":       true,
+		"missing_nonce":              true,
+		"invalid_timestamp":          true,
+		"timestamp_expired":          true,
+		"invalid_nonce":              true,
+		"invalid_signature":          true,
+		"invalid_api_key":            true,
+		"user_disabled":              true,
+		"authentication_failed":      true,
+		"replay_detected":            true, // 需换新 nonce 重新签名，交人工确认后再试
+		"idempotency_conflict":       true,
+		"insufficient_stock":         true,
+		"cancel_not_allowed":         true,
+		"callback_not_supported":     true,
+		"payment_mode_not_supported": true,
+		"product_not_supported":      true,
+		"product_not_found":          true,
+		"wallet_order_not_enabled":   true,
+		"member_level_required":      true,
+		"api_paused":                 true,
 		// 上游文档 §10：请求格式错误与订单不存在同样不应重试
 		"bad_request":     true,
 		"order_not_found": true,
 	}
 	return !nonRetryable[strings.ToLower(strings.TrimSpace(code))]
+}
+
+// isFailoverErrorCode identifies failures that prove the current source did not
+// create an upstream order. Timeouts, rate limits and 5xx are deliberately excluded.
+func isFailoverErrorCode(code string) bool {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "authentication_failed",
+		"invalid_api_key",
+		"user_disabled",
+		"api_paused",
+		"wallet_order_not_enabled",
+		"member_level_required",
+		"insufficient_balance",
+		"insufficient_stock",
+		"out_of_stock",
+		"product_out_of_stock",
+		"product_not_supported",
+		"product_unavailable",
+		"sku_unavailable",
+		"product_not_found":
+		return true
+	default:
+		return false
+	}
 }
 
 // parseRetryIntervals 解析重试间隔配置（JSON 数组格式如 "[30,60,300]"）

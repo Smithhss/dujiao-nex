@@ -1,9 +1,6 @@
 package application
 
 import (
-	"strconv"
-
-	"github.com/dujiao-next/internal/constants"
 	mappingcontract "github.com/dujiao-next/internal/modules/catalog/mapping/contract"
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 )
@@ -87,7 +84,11 @@ func (s *Service) SetActive(id uint, active bool) error {
 		return mappingcontract.ErrMappingNotFound
 	}
 	mapping.IsActive = active
-	return s.mappings.Update(mapping)
+	if err := s.mappings.Update(mapping); err != nil {
+		return err
+	}
+	s.refreshLocalAvailability(mapping.LocalProductID)
+	return nil
 }
 
 // Delete 删除映射（不删除本地商品）
@@ -105,20 +106,11 @@ func (s *Service) Delete(id uint) error {
 		return err
 	}
 
-	// 还原本地商品状态：取消映射标记、交付类型改回 manual、自动下架
-	if mapping.LocalProductID > 0 {
-		localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
-		if err == nil && localProduct != nil {
-			localProduct.IsMapped = false
-			if localProduct.FulfillmentType == constants.FulfillmentTypeUpstream {
-				localProduct.FulfillmentType = constants.FulfillmentTypeManual
-				localProduct.IsActive = false // 下架，防止用户下单后无法交付
-			}
-			_ = s.products.Update(localProduct)
-		}
+	if err := s.mappings.Delete(id); err != nil {
+		return err
 	}
-
-	return s.mappings.Delete(id)
+	s.refreshLocalAvailability(mapping.LocalProductID)
+	return nil
 }
 
 // GetSKUMappings 获取映射的 SKU 映射列表

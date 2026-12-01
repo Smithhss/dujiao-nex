@@ -519,22 +519,16 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 		return ftMap
 	}
 
-	mappingByProduct := make(map[uint]*mappingdomain.Mapping, len(mappings))
+	mappingsByProduct := make(map[uint][]mappingdomain.Mapping, len(mappings))
 	mappingIDs := make([]uint, 0, len(mappings))
-	for i := range mappings {
-		m := &mappings[i]
-		mappingByProduct[m.LocalProductID] = m
-		mappingIDs = append(mappingIDs, m.ID)
-		ft := m.UpstreamFulfillmentType
-		if ft != constants.FulfillmentTypeAuto {
-			ft = constants.FulfillmentTypeManual
-		}
-		ftMap[m.LocalProductID] = ft
+	for _, mapping := range mappings {
+		mappingsByProduct[mapping.LocalProductID] = append(mappingsByProduct[mapping.LocalProductID], mapping)
+		mappingIDs = append(mappingIDs, mapping.ID)
 	}
 
 	// 没有 mapping 记录的 mapped 商品：降级为有货
 	for _, id := range mappedIDs {
-		if _, ok := mappingByProduct[id]; !ok {
+		if len(mappingsByProduct[id]) == 0 {
 			ftMap[id] = constants.FulfillmentTypeManual
 		}
 	}
@@ -555,22 +549,32 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 
 	for i := range products {
 		p := &products[i]
-		displayType, ok := ftMap[p.ID]
-		if !ok {
-			continue
-		}
-
-		mapping := mappingByProduct[p.ID]
-		if mapping == nil {
-			// 无 mapping：写无限库存
+		productMappings := mappingsByProduct[p.ID]
+		if len(productMappings) == 0 {
+			displayType, ok := ftMap[p.ID]
+			if !ok {
+				continue
+			}
 			writeProductStock(p, displayType, -1)
+			for j := range p.SKUs {
+				writeSKUStock(&p.SKUs[j], displayType, -1)
+			}
 			continue
 		}
 
-		smByLocal := make(map[uint]*mappingdomain.SKUMapping)
-		for _, sm := range skusByMapping[mapping.ID] {
-			smByLocal[sm.LocalSKUID] = sm
+		productSKUMappings := make([]mappingdomain.SKUMapping, 0)
+		for _, mapping := range productMappings {
+			for _, skuMapping := range skusByMapping[mapping.ID] {
+				productSKUMappings = append(productSKUMappings, *skuMapping)
+			}
 		}
+
+		displayMapping := mappingdomain.PickDisplayMapping(productMappings, productSKUMappings)
+		displayType := constants.FulfillmentTypeManual
+		if displayMapping != nil {
+			displayType = displayMapping.EffectiveFulfillmentType()
+		}
+		ftMap[p.ID] = displayType
 
 		hasUnlimited := false
 		hasActiveMapping := false
@@ -578,18 +582,18 @@ func (h *Handler) applyUpstreamMappings(products []productdomain.Product) map[ui
 
 		for j := range p.SKUs {
 			sku := &p.SKUs[j]
-			sm, ok := smByLocal[sku.ID]
-			if !ok || !sm.UpstreamIsActive {
+			stock, available := mappingdomain.BestAvailableSKUStock(sku.ID, productMappings, productSKUMappings)
+			if !available {
 				writeSKUStock(sku, displayType, 0)
 				continue
 			}
 			hasActiveMapping = true
-			writeSKUStock(sku, displayType, sm.UpstreamStock)
+			writeSKUStock(sku, displayType, stock)
 
-			if sm.UpstreamStock < 0 {
+			if stock < 0 {
 				hasUnlimited = true
 			} else {
-				totalStock += sm.UpstreamStock
+				totalStock += stock
 			}
 		}
 

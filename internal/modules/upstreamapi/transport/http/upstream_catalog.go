@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/constants"
@@ -202,19 +203,50 @@ func (h *Handler) GetProduct(c *gin.Context) {
 // applyUpstreamStockToProducts 为 upstream 类型商品的 SKU 填充上游库存数据
 // 从 SKU 映射中读取 UpstreamStock，写入 ProductSKU 的虚拟字段，供 computeSKUStock 使用
 func (h *Handler) applyUpstreamStockToProducts(products []productdomain.Product) {
+	productIDs := make([]uint, 0, len(products))
+	for i := range products {
+		if products[i].FulfillmentType == constants.FulfillmentTypeUpstream {
+			productIDs = append(productIDs, products[i].ID)
+		}
+	}
+	if len(productIDs) == 0 || h.ProductMappings == nil || h.SKUMappings == nil {
+		return
+	}
+
+	mappings, err := h.ProductMappings.ListByLocalProductIDs(productIDs)
+	if err != nil {
+		logger.Warnw("apply_upstream_stock_product_mappings_failed", "error", err)
+		return
+	}
+	mappingsByProduct := make(map[uint][]mappingdomain.Mapping)
+	for _, mapping := range mappings {
+		mappingsByProduct[mapping.LocalProductID] = append(mappingsByProduct[mapping.LocalProductID], mapping)
+	}
+
 	for i := range products {
 		p := &products[i]
 		if p.FulfillmentType != constants.FulfillmentTypeUpstream {
 			continue
 		}
+		productMappings := mappingsByProduct[p.ID]
+		if len(productMappings) == 0 {
+			continue
+		}
+		productSKUMappings := make([]mappingdomain.SKUMapping, 0)
+		for j := range p.SKUs {
+			skuMappings, listErr := h.SKUMappings.ListByLocalSKUID(p.SKUs[j].ID)
+			if listErr == nil {
+				productSKUMappings = append(productSKUMappings, skuMappings...)
+			}
+		}
 		for j := range p.SKUs {
 			sku := &p.SKUs[j]
-			mapping, err := h.SKUMappings.GetByLocalSKUID(sku.ID)
-			if err != nil || mapping == nil {
+			stock, available := mappingdomain.BestAvailableSKUStock(sku.ID, productMappings, productSKUMappings)
+			if !available {
 				sku.UpstreamStock = 0
 				continue
 			}
-			sku.UpstreamStock = mapping.UpstreamStock
+			sku.UpstreamStock = stock
 		}
 	}
 }
@@ -237,12 +269,16 @@ func (h *Handler) resolveEffectiveFulfillmentTypes(products []productdomain.Prod
 		logger.Warnw("resolve_effective_fulfillment_types_failed", "error", err)
 		return result
 	}
-	for _, m := range mappings {
-		ft := m.UpstreamFulfillmentType
-		if ft != constants.FulfillmentTypeAuto {
-			ft = constants.FulfillmentTypeManual
+	mappingsByProduct := make(map[uint][]mappingdomain.Mapping)
+	for _, mapping := range mappings {
+		mappingsByProduct[mapping.LocalProductID] = append(mappingsByProduct[mapping.LocalProductID], mapping)
+	}
+	for productID, productMappings := range mappingsByProduct {
+		displayMapping := mappingdomain.PickDisplayMapping(productMappings, nil)
+		if displayMapping == nil {
+			continue
 		}
-		result[m.LocalProductID] = ft
+		result[productID] = displayMapping.EffectiveFulfillmentType()
 	}
 	return result
 }

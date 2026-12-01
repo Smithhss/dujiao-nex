@@ -3,6 +3,7 @@ package producthttp
 import (
 	"testing"
 
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
 	"github.com/dujiao-next/internal/constants"
@@ -154,5 +155,89 @@ func TestPublicProductResponseRangeModeReturnsBucketOnly(t *testing.T) {
 	}
 	if sku.ManualStockTotal == 42 {
 		t.Fatalf("expected sku manual stock to be masked, got exact value %d", sku.ManualStockTotal)
+	}
+}
+
+type staticProductMappings map[uint][]mappingdomain.Mapping
+
+func (s staticProductMappings) GetByLocalProductID(productID uint) (*mappingdomain.Mapping, error) {
+	if len(s[productID]) == 0 {
+		return nil, nil
+	}
+	return &s[productID][0], nil
+}
+
+func (s staticProductMappings) ListByLocalProductID(productID uint) ([]mappingdomain.Mapping, error) {
+	return s[productID], nil
+}
+
+type staticSKUMappings map[uint][]mappingdomain.SKUMapping
+
+func (s staticSKUMappings) ListByProductMapping(productMappingID uint) ([]mappingdomain.SKUMapping, error) {
+	return s[productMappingID], nil
+}
+
+func TestDecorateProductStockUsesBestSingleSourceStock(t *testing.T) {
+	handler := &PublicHandler{
+		mappings: staticProductMappings{
+			1: {
+				{ID: 1, LocalProductID: 1, Priority: 10, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive},
+				{ID: 2, LocalProductID: 1, Priority: 20, IsActive: true, UpstreamStatus: mappingdomain.UpstreamStatusActive},
+			},
+		},
+		skuMappings: staticSKUMappings{
+			1: {{ProductMappingID: 1, LocalSKUID: 11, UpstreamIsActive: true, UpstreamStock: 3}},
+			2: {{ProductMappingID: 2, LocalSKUID: 11, UpstreamIsActive: true, UpstreamStock: 7}},
+		},
+	}
+	product := &productdomain.Product{
+		ID:              1,
+		FulfillmentType: constants.FulfillmentTypeUpstream,
+		SKUs: []productdomain.ProductSKU{
+			{ID: 11, IsActive: true},
+		},
+	}
+	item := publicProductView{Product: *product}
+
+	handler.decorateProductStock(product, &item)
+
+	if item.ManualStockAvailable != 7 {
+		t.Fatalf("expected best single-source stock 7, got %d", item.ManualStockAvailable)
+	}
+	if item.Product.SKUs[0].ManualStockTotal != 7 {
+		t.Fatalf("expected SKU stock 7, got %d", item.Product.SKUs[0].ManualStockTotal)
+	}
+	if item.IsSoldOut {
+		t.Fatal("expected product to remain in stock")
+	}
+}
+
+func TestDecorateProductStockTreatsAllUnavailableSourcesAsSoldOut(t *testing.T) {
+	handler := &PublicHandler{
+		mappings: staticProductMappings{
+			1: {
+				{ID: 1, LocalProductID: 1, Priority: 10, IsActive: false, UpstreamStatus: mappingdomain.UpstreamStatusActive},
+			},
+		},
+		skuMappings: staticSKUMappings{
+			1: {{ProductMappingID: 1, LocalSKUID: 11, UpstreamIsActive: true, UpstreamStock: 50}},
+		},
+	}
+	product := &productdomain.Product{
+		ID:              1,
+		FulfillmentType: constants.FulfillmentTypeUpstream,
+		SKUs: []productdomain.ProductSKU{
+			{ID: 11, IsActive: true},
+		},
+	}
+	item := publicProductView{Product: *product}
+
+	handler.decorateProductStock(product, &item)
+
+	if !item.IsSoldOut || item.StockStatus != constants.ProductStockStatusOutOfStock {
+		t.Fatalf("expected sold out, got status=%s sold_out=%v", item.StockStatus, item.IsSoldOut)
+	}
+	if item.Product.SKUs[0].UpstreamStock != 0 {
+		t.Fatalf("expected unavailable source stock 0, got %d", item.Product.SKUs[0].UpstreamStock)
 	}
 }

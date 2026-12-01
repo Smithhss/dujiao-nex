@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/dujiao-next/internal/constants"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	"github.com/dujiao-next/internal/upstream"
@@ -12,6 +13,7 @@ import (
 type Provider interface {
 	GetByID(id uint) (*siteconnectiondomain.Connection, error)
 	GetAdapter(connection *siteconnectiondomain.Connection) (upstream.Adapter, error)
+	SetStatus(id uint, status string) error
 }
 
 type Gateway struct {
@@ -37,6 +39,10 @@ func (g *Gateway) Open(connectionID uint) (procurementcontract.UpstreamConnectio
 		return nil, err
 	}
 	return &session{connection: connection, adapter: adapter}, nil
+}
+
+func (g *Gateway) Pause(connectionID uint) error {
+	return g.provider.SetStatus(connectionID, constants.ConnectionStatusDisabled)
 }
 
 type session struct {

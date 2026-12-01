@@ -36,7 +36,34 @@ func (r *SKUMappingStore) BindTx(tx *gorm.DB) mappingcontract.SKUMappingReposito
 
 func (r *SKUMappingStore) GetByLocalSKUID(skuID uint) (*mappingdomain.SKUMapping, error) {
 	var m mappingdomain.SKUMapping
-	if err := r.db.Where("deleted_at IS NULL AND local_sku_id = ?", skuID).First(&m).Error; err != nil {
+	if err := r.db.
+		Where("deleted_at IS NULL AND local_sku_id = ?", skuID).
+		Order("CASE WHEN upstream_is_active THEN 0 ELSE 1 END, id ASC").
+		First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *SKUMappingStore) ListByLocalSKUID(skuID uint) ([]mappingdomain.SKUMapping, error) {
+	var mappings []mappingdomain.SKUMapping
+	if err := r.db.
+		Where("deleted_at IS NULL AND local_sku_id = ?", skuID).
+		Order("product_mapping_id ASC, id ASC").
+		Find(&mappings).Error; err != nil {
+		return nil, err
+	}
+	return mappings, nil
+}
+
+func (r *SKUMappingStore) GetByProductMappingAndLocalSKUID(productMappingID, localSKUID uint) (*mappingdomain.SKUMapping, error) {
+	var m mappingdomain.SKUMapping
+	if err := r.db.
+		Where("deleted_at IS NULL AND product_mapping_id = ? AND local_sku_id = ?", productMappingID, localSKUID).
+		First(&m).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

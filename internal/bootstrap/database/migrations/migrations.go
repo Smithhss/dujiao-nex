@@ -9,6 +9,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
+	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
@@ -39,6 +40,8 @@ const (
 	procurementOrderForeignKeyConstraint            = "fk_procurement_orders_local_order"
 	supersededProcurementOrderForeignKeyConstraint  = "fk_procurement_orders_local_order_reference"
 	userOAuthIdentityUserProviderUniqueIndex        = "idx_user_oauth_identity_user_provider"
+	productMappingLegacyLocalProductIndex           = "idx_product_mappings_local_product_id"
+	productMappingLocalProductIndex                 = "idx_product_mappings_local_product"
 )
 
 type userOAuthIdentityUserProviderIndexSchema struct {
@@ -161,6 +164,31 @@ func ensureProcurementOrderForeignKeyConstraint() error {
 	// SQLite 的 DropConstraint/CreateConstraint 都可能重建表并丢失索引。
 	// 无条件同步模型索引，同时让已经运行过旧迁移的数据库可以自愈。
 	return gormdb.DB.AutoMigrate(&procurementdomain.Order{})
+}
+
+// ensureProductMappingMultiSourceMigration removes the legacy one-source-per-product
+// constraint and lets one local product reference multiple upstream connections.
+func ensureProductMappingMultiSourceMigration() error {
+	if gormdb.DB == nil {
+		return errors.New("database is not initialized")
+	}
+	migrator := gormdb.DB.Migrator()
+	mapping := &mappingdomain.Mapping{}
+
+	if migrator.HasIndex(mapping, productMappingLegacyLocalProductIndex) {
+		if err := migrator.DropIndex(mapping, productMappingLegacyLocalProductIndex); err != nil {
+			return err
+		}
+	}
+	if err := gormdb.DB.AutoMigrate(&mappingdomain.Mapping{}); err != nil {
+		return err
+	}
+	if !migrator.HasIndex(mapping, productMappingLocalProductIndex) {
+		if err := migrator.CreateIndex(mapping, productMappingLocalProductIndex); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ensureManualStockRemainingMigration 将历史“总量库存”迁移为“剩余库存”语义，仅执行一次。

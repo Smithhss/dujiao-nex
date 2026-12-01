@@ -21,6 +21,7 @@ type ProductMappingService interface {
 	GetByID(id uint) (*mappingdomain.Mapping, error)
 	GetSKUMappings(mappingID uint) ([]mappingdomain.SKUMapping, error)
 	ImportUpstreamProductWithAutoCategory(connectionID, upstreamProductID, categoryID uint, slug string, autoCreateCategory bool) (*mappingdomain.Mapping, error)
+	BindUpstreamProductToLocalProduct(connectionID, localProductID, upstreamProductID uint, priority int) (*mappingdomain.Mapping, error)
 	BatchImportUpstreamProducts(connectionID uint, upstreamProductIDs []uint, categoryID uint, autoCreateCategory bool) ([]mappingapp.BatchUpstreamProductImportOutcome, error)
 	SyncProduct(mappingID uint) error
 	SetActive(id uint, active bool) error
@@ -162,6 +163,52 @@ func (h *AdminHandler) ImportUpstreamProduct(c *gin.Context) {
 			return
 		}
 		ginutil.RespondError(c, response.CodeInternal, "error.mapping_import_failed", err)
+		return
+	}
+
+	response.Success(c, mapping)
+}
+
+// BindUpstreamProductRequest 给已有本地商品追加一个上游来源。
+type BindUpstreamProductRequest struct {
+	ConnectionID      uint `json:"connection_id" binding:"required"`
+	LocalProductID    uint `json:"local_product_id" binding:"required"`
+	UpstreamProductID uint `json:"upstream_product_id" binding:"required"`
+	Priority          int  `json:"priority"`
+}
+
+// BindUpstreamProduct 给已有本地商品追加一个上游来源，不创建新商品、不改变上下架状态。
+func (h *AdminHandler) BindUpstreamProduct(c *gin.Context) {
+	var req BindUpstreamProductRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	mapping, err := h.service.BindUpstreamProductToLocalProduct(
+		req.ConnectionID,
+		req.LocalProductID,
+		req.UpstreamProductID,
+		req.Priority,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, mappingcontract.ErrInvalidProductBinding):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		case errors.Is(err, mappingcontract.ErrMappingAlreadyExists),
+			errors.Is(err, mappingcontract.ErrLocalProductSourceExists):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.mapping_already_exists", nil)
+		case errors.Is(err, mappingcontract.ErrLocalProductNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.product_not_found", nil)
+		case errors.Is(err, siteconnectioncontract.ErrNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.connection_not_found", nil)
+		case errors.Is(err, mappingcontract.ErrUpstreamProductNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.upstream_product_not_found", nil)
+		case errors.Is(err, mappingcontract.ErrNoSKUMappingMatched):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.mapping_sku_mismatch", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.mapping_import_failed", err)
+		}
 		return
 	}
 

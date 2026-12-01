@@ -566,53 +566,64 @@ func (h *AdminProductHandler) applyUpstreamDisplayTypes(products []productdomain
 		return
 	}
 
-	for _, mp := range mappings {
-		idx, ok := idxMap[mp.LocalProductID]
+	mappingsByProduct := make(map[uint][]mappingdomain.Mapping)
+	for _, mapping := range mappings {
+		mappingsByProduct[mapping.LocalProductID] = append(mappingsByProduct[mapping.LocalProductID], mapping)
+	}
+
+	for localProductID, productMappings := range mappingsByProduct {
+		idx, ok := idxMap[localProductID]
 		if !ok {
 			continue
 		}
 		p := &products[idx]
 
-		displayType := mp.UpstreamFulfillmentType
-		if displayType != constants.FulfillmentTypeAuto {
-			displayType = constants.FulfillmentTypeManual
+		var productSKUMappings []mappingdomain.SKUMapping
+		for _, mapping := range productMappings {
+			skuMappings, listErr := h.skuMappings.ListByProductMapping(mapping.ID)
+			if listErr == nil {
+				productSKUMappings = append(productSKUMappings, skuMappings...)
+			}
 		}
-		p.FulfillmentType = displayType
 
-		// 获取 SKU 映射以填充库存字段
-		skuMappings, err := h.skuMappings.ListByProductMapping(mp.ID)
-		if err != nil || len(skuMappings) == 0 {
+		displayMapping := mappingdomain.PickDisplayMapping(productMappings, productSKUMappings)
+		if displayMapping == nil {
+			p.FulfillmentType = productMappings[0].EffectiveFulfillmentType()
+			for j := range p.SKUs {
+				p.SKUs[j].AutoStockAvailable = 0
+				p.SKUs[j].ManualStockTotal = 0
+			}
+			p.AutoStockAvailable = 0
+			p.AutoStockTotal = 0
+			p.ManualStockTotal = 0
 			continue
 		}
-
-		skuMappingByLocal := make(map[uint]*mappingdomain.SKUMapping, len(skuMappings))
-		for i := range skuMappings {
-			skuMappingByLocal[skuMappings[i].LocalSKUID] = &skuMappings[i]
-		}
+		displayType := displayMapping.EffectiveFulfillmentType()
+		p.FulfillmentType = displayType
 
 		var totalStock int64
 		hasUnlimited := false
 
 		for j := range p.SKUs {
 			sku := &p.SKUs[j]
-			sm, found := skuMappingByLocal[sku.ID]
-			if !found || !sm.UpstreamIsActive {
+			stock, available := mappingdomain.BestAvailableSKUStock(sku.ID, productMappings, productSKUMappings)
+			if !available {
 				continue
 			}
 
-			if sm.UpstreamStock == -1 {
+			if stock == -1 {
 				hasUnlimited = true
 			} else {
-				totalStock += int64(sm.UpstreamStock)
+				totalStock += int64(stock)
 			}
 
 			if displayType == constants.FulfillmentTypeAuto {
-				sku.AutoStockAvailable = int64(sm.UpstreamStock)
-				if sm.UpstreamStock > 0 {
-					sku.AutoStockTotal = int64(sm.UpstreamStock)
+				sku.AutoStockAvailable = int64(stock)
+				if stock > 0 {
+					sku.AutoStockTotal = int64(stock)
 				}
 			} else {
-				sku.ManualStockTotal = sm.UpstreamStock
+				sku.ManualStockTotal = stock
 			}
 		}
 

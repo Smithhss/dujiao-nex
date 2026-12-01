@@ -37,6 +37,30 @@ func TestSKUMappingStoreGetByLocalSKUIDReturnsNilWhenMissing(t *testing.T) {
 	}
 }
 
+func TestSKUMappingStoreListsAndSelectsBySource(t *testing.T) {
+	_, skuStore, _ := setupMappingStoreTest(t)
+	first := &mappingdomain.SKUMapping{ProductMappingID: 11, LocalSKUID: 88, UpstreamSKUID: 101}
+	second := &mappingdomain.SKUMapping{ProductMappingID: 22, LocalSKUID: 88, UpstreamSKUID: 202}
+	for _, row := range []*mappingdomain.SKUMapping{second, first} {
+		if err := skuStore.Create(row); err != nil {
+			t.Fatalf("create sku mapping: %v", err)
+		}
+	}
+
+	rows, err := skuStore.ListByLocalSKUID(88)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("list by local sku: rows=%d err=%v, want 2", len(rows), err)
+	}
+	if rows[0].ProductMappingID != first.ProductMappingID || rows[1].ProductMappingID != second.ProductMappingID {
+		t.Fatalf("sku mapping order = [%d %d], want [%d %d]", rows[0].ProductMappingID, rows[1].ProductMappingID, first.ProductMappingID, second.ProductMappingID)
+	}
+
+	got, err := skuStore.GetByProductMappingAndLocalSKUID(second.ProductMappingID, 88)
+	if err != nil || got == nil || got.UpstreamSKUID != second.UpstreamSKUID {
+		t.Fatalf("get by source = %#v, %v; want upstream %d", got, err, second.UpstreamSKUID)
+	}
+}
+
 func TestSKUMappingStoreDeleteHidesRowsAndPersistsMarker(t *testing.T) {
 	_, skuStore, db := setupMappingStoreTest(t)
 	mapping := &mappingdomain.SKUMapping{
