@@ -2,6 +2,9 @@ package migrations
 
 import (
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/platform/database/gormdb"
+	"gorm.io/gorm"
+
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
 	apicredentialdomain "github.com/dujiao-next/internal/modules/apicredential/domain"
 	auditlogdomain "github.com/dujiao-next/internal/modules/auditlog/domain"
@@ -17,8 +20,10 @@ import (
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	giftcarddomain "github.com/dujiao-next/internal/modules/giftcard/domain"
 	admindomain "github.com/dujiao-next/internal/modules/identity/admin/domain"
+	adminapitokendomain "github.com/dujiao-next/internal/modules/identity/adminapitoken/domain"
 	emailverificationdomain "github.com/dujiao-next/internal/modules/identity/emailverification/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
+	invitecodedomain "github.com/dujiao-next/internal/modules/identity/invitecode/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
 	notificationdomain "github.com/dujiao-next/internal/modules/notification/domain"
@@ -34,9 +39,6 @@ import (
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 	broadcastdomain "github.com/dujiao-next/internal/modules/telegram/broadcast/domain"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
-	"github.com/dujiao-next/internal/platform/database/gormdb"
-
-	"gorm.io/gorm"
 )
 
 // AutoMigrate owns the application-wide schema registry and ordered data migrations.
@@ -44,8 +46,10 @@ func AutoMigrate() error {
 	db := gormdb.DB
 	if err := db.AutoMigrate(
 		&admindomain.Admin{},
+		&adminapitokendomain.Token{},
 		&userdomain.User{},
 		&externalidentitydomain.Identity{},
+		&invitecodedomain.InviteCode{},
 		&affiliatedomain.Profile{},
 		&affiliatedomain.Click{},
 		&affiliatedomain.Commission{},
@@ -93,6 +97,7 @@ func AutoMigrate() error {
 		&broadcastdomain.Broadcast{},
 		&memberleveldomain.MemberLevel{},
 		&memberleveldomain.MemberLevelPrice{},
+		&memberleveldomain.UserProductPrice{},
 		&contentdomain.Media{},
 	); err != nil {
 		return err
@@ -135,6 +140,9 @@ func AutoMigrate() error {
 		return err
 	}
 	if err := ensureProductMappingMultiSourceMigration(); err != nil {
+		return err
+	}
+	if err := ensureProductAffiliateRateMigration(); err != nil {
 		return err
 	}
 	if err := ensureCartForeignKeyConstraints(); err != nil {

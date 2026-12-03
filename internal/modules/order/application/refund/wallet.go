@@ -5,18 +5,16 @@ import (
 	"strings"
 	"time"
 
-	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 
+	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
-
-	"github.com/dujiao-next/internal/constants"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	walletdomain "github.com/dujiao-next/internal/modules/wallet/domain"
-	"github.com/dujiao-next/internal/shared/money"
-
-	"github.com/shopspring/decimal"
 )
 
 // AdminRefundToWalletInput describes an order refund whose settlement target
@@ -91,6 +89,9 @@ func (s *Service) AdminRefundToWallet(
 		refundable := order.TotalAmount.Decimal.Sub(refundedBefore).Round(2)
 		if amount.GreaterThan(refundable) {
 			return walletcontract.ErrRefundExceeded
+		}
+		if err := reserveParentRefund(orderRepository, &order, amount, now); err != nil {
+			return err
 		}
 
 		_, transaction, err := s.wallets.CreditInTransaction(
@@ -170,6 +171,9 @@ func (s *Service) AdminRefundToWallet(
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), &order, record, refundedBefore); err != nil {
 				return err
 			}
+		}
+		if err := orderRepository.ApplyOrderRefund(order.UserID, amount); err != nil {
+			return err
 		}
 		transactionResult = transaction
 		refundRecordResult = record

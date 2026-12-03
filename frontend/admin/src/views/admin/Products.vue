@@ -54,6 +54,10 @@ const pagination = reactive({
 const selectedIds = ref<Set<number>>(new Set())
 const batchOperating = ref(false)
 const batchCategoryId = ref('')
+const batchStockDisplayMode = ref('')
+const stockDisplayModes = ['exact', 'status', 'range', 'hidden']
+const batchPurchaseType = ref('')
+const purchaseTypes = ['member', 'guest']
 
 const allSelected = computed(() => products.value.length > 0 && products.value.every((p) => selectedIds.value.has(p.id)))
 
@@ -67,31 +71,42 @@ const toggleSelect = (id: number) => {
   selectedIds.value = next
 }
 
-const handleBatchStatus = async (isActive: boolean) => {
-  const ids = Array.from(selectedIds.value)
-  if (!ids.length) return
+const runBatch = async (ids: number[], call: (ids: number[]) => Promise<any>, resultKey: string) => {
   batchOperating.value = true
   try {
-    const res = await adminAPI.batchUpdateProductStatus(ids, isActive)
+    const res = await call(ids)
     const data = res.data.data as { success_count?: number } | null
-    notifySuccess(t('admin.products.batch.statusResult', { success: data?.success_count || 0, total: ids.length }))
+    notifySuccess(t(resultKey, { success: data?.success_count || 0, total: ids.length }))
     selectedIds.value = new Set()
     fetchProducts()
   } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) } finally { batchOperating.value = false }
 }
 
+const handleBatchStatus = async (isActive: boolean) => {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length) return
+  await runBatch(ids, (ids) => adminAPI.batchUpdateProductStatus(ids, isActive), 'admin.products.batch.statusResult')
+}
+
 const handleBatchCategory = async () => {
   const ids = Array.from(selectedIds.value)
   if (!ids.length || !batchCategoryId.value) return
-  batchOperating.value = true
-  try {
-    const res = await adminAPI.batchUpdateProductCategory(ids, Number(batchCategoryId.value))
-    const data = res.data.data as { success_count?: number } | null
-    notifySuccess(t('admin.products.batch.categoryResult', { success: data?.success_count || 0, total: ids.length }))
-    selectedIds.value = new Set()
-    batchCategoryId.value = ''
-    fetchProducts()
-  } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) } finally { batchOperating.value = false }
+  await runBatch(ids, (ids) => adminAPI.batchUpdateProductCategory(ids, Number(batchCategoryId.value)), 'admin.products.batch.categoryResult')
+  batchCategoryId.value = ''
+}
+
+const handleBatchStockDisplay = async () => {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length || !batchStockDisplayMode.value) return
+  await runBatch(ids, (ids) => adminAPI.batchUpdateProductStockDisplay(ids, batchStockDisplayMode.value), 'admin.products.batch.stockDisplayResult')
+  batchStockDisplayMode.value = ''
+}
+
+const handleBatchPurchaseType = async () => {
+  const ids = Array.from(selectedIds.value)
+  if (!ids.length || !batchPurchaseType.value) return
+  await runBatch(ids, (ids) => adminAPI.batchUpdateProductPurchaseType(ids, batchPurchaseType.value), 'admin.products.batch.purchaseTypeResult')
+  batchPurchaseType.value = ''
 }
 
 const handleBatchDelete = async () => {
@@ -99,14 +114,7 @@ const handleBatchDelete = async () => {
   if (!ids.length) return
   const confirmed = await confirmAction({ description: t('admin.products.batch.deleteConfirm', { count: ids.length }), confirmText: t('admin.common.delete'), variant: 'destructive' })
   if (!confirmed) return
-  batchOperating.value = true
-  try {
-    const res = await adminAPI.batchDeleteProducts(ids)
-    const data = res.data.data as { success_count?: number } | null
-    notifySuccess(t('admin.products.batch.deleteResult', { success: data?.success_count || 0, total: ids.length }))
-    selectedIds.value = new Set()
-    fetchProducts()
-  } catch (err: any) { notifyError(err?.response?.data?.message || err?.message) } finally { batchOperating.value = false }
+  await runBatch(ids, adminAPI.batchDeleteProducts, 'admin.products.batch.deleteResult')
 }
 
 const siteCurrency = ref('CNY')
@@ -206,6 +214,27 @@ const fulfillmentTypeBadgeClass = (product: AdminProduct) => {
   return product?.fulfillment_type === 'auto'
     ? 'border-violet-200 bg-violet-50 text-violet-700'
     : 'border-amber-200 bg-amber-50 text-amber-700'
+}
+
+// 返利比例：null/缺省 = 继承全站，0 = 不参与，其余为商品级自定义比例。
+const resolveAffiliateRate = (product: AdminProduct): number | null => {
+  const raw = product?.affiliate_rate_percent
+  if (raw === null || raw === undefined || raw === '') return null
+  const value = Number(raw)
+  return Number.isFinite(value) ? value : null
+}
+
+const affiliateBadgeClass = (product: AdminProduct) => {
+  const rate = resolveAffiliateRate(product)
+  if (rate === null || rate === 0) return 'border-border bg-muted/30 text-muted-foreground'
+  return 'border-sky-200 bg-sky-50 text-sky-700'
+}
+
+const affiliateBadgeText = (product: AdminProduct) => {
+  const rate = resolveAffiliateRate(product)
+  if (rate === null) return t('admin.products.affiliate.inherit')
+  if (rate === 0) return t('admin.products.affiliate.disabled')
+  return t('admin.products.affiliate.custom', { rate })
 }
 
 const manualStockBadgeClass = (product: AdminProduct) => {
@@ -596,6 +625,24 @@ watch(
           </Select>
           <Button size="sm" variant="outline" :disabled="batchOperating || !batchCategoryId" @click="handleBatchCategory">{{ t('admin.products.batch.moveCategory') }}</Button>
         </div>
+        <div class="flex items-center gap-1">
+          <Select v-model="batchStockDisplayMode">
+            <SelectTrigger class="h-8 w-[140px] text-xs"><SelectValue :placeholder="t('admin.products.batch.stockDisplayPlaceholder')" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="mode in stockDisplayModes" :key="mode" :value="mode">{{ t(`admin.products.form.stockDisplayModes.${mode}`) }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" :disabled="batchOperating || !batchStockDisplayMode" @click="handleBatchStockDisplay">{{ t('admin.products.batch.applyStockDisplay') }}</Button>
+        </div>
+        <div class="flex items-center gap-1">
+          <Select v-model="batchPurchaseType">
+            <SelectTrigger class="h-8 w-[140px] text-xs"><SelectValue :placeholder="t('admin.products.batch.purchaseTypePlaceholder')" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="type in purchaseTypes" :key="type" :value="type">{{ t(`admin.products.purchaseType.${type}`) }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" :disabled="batchOperating || !batchPurchaseType" @click="handleBatchPurchaseType">{{ t('admin.products.batch.applyPurchaseType') }}</Button>
+        </div>
         <Button size="sm" variant="destructive" :disabled="batchOperating" @click="handleBatchDelete">{{ t('admin.products.batch.delete') }}</Button>
       </div>
       <button class="ml-auto text-xs text-muted-foreground hover:text-foreground" @click="selectedIds = new Set()">{{ t('admin.products.batch.clearSelection') }}</button>
@@ -657,9 +704,9 @@ watch(
                     </span>
                     <span
                       class="rounded-full border px-2 py-0.5 text-[11px]"
-                      :class="product.is_affiliate_enabled ? 'border-sky-200 bg-sky-50 text-sky-700' : 'border-border bg-muted/30 text-muted-foreground'"
+                      :class="affiliateBadgeClass(product)"
                     >
-                      {{ product.is_affiliate_enabled ? t('admin.products.affiliate.enabled') : t('admin.products.affiliate.disabled') }}
+                      {{ affiliateBadgeText(product) }}
                     </span>
                     <span
                       v-if="product.fulfillment_type === 'manual'"

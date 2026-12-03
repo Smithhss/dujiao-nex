@@ -2,6 +2,7 @@ package upstreamgateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/dujiao-next/internal/constants"
@@ -89,6 +90,9 @@ func (s *session) GetOrder(ctx context.Context, orderID uint) (*procurementcontr
 
 func (s *session) CancelOrder(ctx context.Context, orderID uint) error {
 	if err := s.adapter.CancelOrder(ctx, orderID); err != nil {
+		if errors.Is(err, upstream.ErrUpstreamCancelNotAllowed) {
+			return fmt.Errorf("%w: %v", procurementcontract.ErrUpstreamCancelRefused, err)
+		}
 		return wrapUpstreamError(err)
 	}
 	return nil

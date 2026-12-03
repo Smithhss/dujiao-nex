@@ -188,3 +188,145 @@ func TestAdapterSharesPackageLevelLimiter(t *testing.T) {
 		t.Fatalf("被限速时不应发出请求，实际发出 %d 次", got)
 	}
 }
+
+// 被上游限流（429）时应等待 Retry-After 后重试，而不是把 429 直接冒泡成"拉取失败"。
+func TestRequestRetriesOnRateLimit(t *testing.T) {
+	var calls int
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error_code":"rate_limited","error_message":"too many requests"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"categories":[]}`))
+	})
+	defer closeFn()
+
+	result, err := adapter.ListCategories(context.Background())
+	if err != nil {
+		t.Fatalf("expected retry to succeed, got %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected 2 attempts, got %d", calls)
+	}
+	if result == nil || !result.Supported {
+		t.Fatalf("expected supported categories, got %+v", result)
+	}
+}
+
+// 持续限流时重试有上限，最终把上游错误返回给调用方。
+func TestRequestStopsAfterMaxAttempts(t *testing.T) {
+	var calls int
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error_code":"rate_limited","error_message":"too many requests"}`))
+	})
+	defer closeFn()
+
+	err := adapter.CancelOrder(context.Background(), 1)
+	if err == nil {
+		t.Fatal("expected error after exhausting retries")
+	}
+	if calls != maxRequestAttempts {
+		t.Fatalf("expected %d attempts, got %d", maxRequestAttempts, calls)
+	}
+	if code := extractUpstreamErrorCode(err); code != "rate_limited" {
+		t.Fatalf("expected rate_limited error code, got %q (%v)", code, err)
+	}
+}
+
+// Retry-After 大于 0 时应等待相应时长再重试。
+func TestRequestRetriesOnRateLimitWithRetryAfter(t *testing.T) {
+	var calls int
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error_code":"rate_limited","error_message":"too many requests"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"categories":[]}`))
+	})
+	defer closeFn()
+
+	start := time.Now()
+	result, err := adapter.ListCategories(context.Background())
+	if err != nil {
+		t.Fatalf("expected retry to succeed with Retry-After>0, got %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("expected 2 attempts, got %d", calls)
+	}
+	if elapsed := time.Since(start); elapsed < 900*time.Millisecond {
+		t.Fatalf("expected to wait ~1s for Retry-After, waited %v", elapsed)
+	}
+	if result == nil || !result.Supported {
+		t.Fatalf("expected supported categories, got %+v", result)
+	}
+}
+
+// upstreamRetryWait 应优先采用 Retry-After，并按 retryWaitMax 封顶，缺省时退化为按次数递增。
+func TestUpstreamRetryWaitHonorsRetryAfter(t *testing.T) {
+	mkResp := func(retryAfter string) *http.Response {
+		h := http.Header{}
+		if retryAfter != "" {
+			h.Set("Retry-After", retryAfter)
+		}
+		return &http.Response{Header: h}
+	}
+	if got := upstreamRetryWait(mkResp("5"), 1); got != 5*time.Second {
+		t.Fatalf("expected 5s from Retry-After, got %v", got)
+	}
+	if got := upstreamRetryWait(mkResp("999"), 1); got != retryWaitMax {
+		t.Fatalf("expected clamp to %v, got %v", retryWaitMax, got)
+	}
+	if got := upstreamRetryWait(mkResp(""), 3); got != 3*time.Second {
+		t.Fatalf("expected fallback to attempt-based wait, got %v", got)
+	}
+}
+
+// ctx 剩余期限不足以等待 Retry-After 时，应立即返回上游错误，而不是把失败推迟到超时。
+func TestRequestDoesNotSleepPastContextDeadline(t *testing.T) {
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error_code":"rate_limited","error_message":"too many requests"}`))
+	})
+	defer closeFn()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := adapter.ListCategories(ctx); err == nil {
+		t.Fatal("expected rate limited error")
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("expected immediate failure when deadline is shorter than Retry-After, waited %v", elapsed)
+	}
+}
+
+func TestDownloadImageRestrictsHostAndSize(t *testing.T) {
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/huge.png" {
+			_, _ = w.Write([]byte(strings.Repeat("x", maxUpstreamImageBytes+1)))
+			return
+		}
+		_, _ = w.Write([]byte("png"))
+	})
+	defer closeFn()
+
+	if local, err := adapter.DownloadImage(context.Background(), "/uploads/a.png"); err != nil || !strings.HasSuffix(local, ".png") {
+		t.Fatalf("same-host image should download: local=%q err=%v", local, err)
+	}
+	if _, err := adapter.DownloadImage(context.Background(), "http://169.254.169.254/latest/meta-data"); err == nil {
+		t.Fatal("foreign host must be rejected")
+	}
+	if _, err := adapter.DownloadImage(context.Background(), "/huge.png"); err == nil {
+		t.Fatal("oversized image must be rejected")
+	}
+}

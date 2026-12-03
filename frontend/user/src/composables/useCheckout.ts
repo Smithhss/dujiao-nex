@@ -117,7 +117,7 @@ export function useCheckout() {
         filtered = []
       }
     }
-    return filtered
+    return filtered.filter((ch: any) => !isChannelHiddenForAmount(ch))
   })
 
   const walletOnlyPayment = computed(() => !!appStore.config?.wallet_only_payment)
@@ -155,6 +155,17 @@ export function useCheckout() {
       hasMax: maxCents !== null && maxCents > 0,
       hideAmountOutRange: Boolean(channel?.hide_amount_out_range),
     }
+  }
+
+  const isChannelHiddenForAmount = (channel?: any) => {
+    if (!channel?.hide_amount_out_range) return false
+    if (!requiresOnlineChannel.value) return false
+    const targetAmount = expectedOnlinePayCents.value
+    if (targetAmount <= 0) return false
+    const meta = channelLimitMeta(channel)
+    const lessThanMin = meta.hasMin && meta.minCents !== null && targetAmount < meta.minCents
+    const greaterThanMax = meta.hasMax && meta.maxCents !== null && targetAmount > meta.maxCents
+    return lessThanMin || greaterThanMax
   }
 
   const isChannelDisabledForAmount = (channel?: any) => {
@@ -364,9 +375,7 @@ export function useCheckout() {
   const manualFormProducts = computed<ManualFormProduct[]>(() => {
     const grouped = new Map<number, ManualFormProduct>()
     cartItems.value.forEach((item) => {
-      if (item.fulfillmentType !== 'manual' && item.fulfillmentType !== 'upstream') {
-        return
-      }
+      // 按 schema 而非交付类型判断：对接商品对外展示为 auto 时也可能需要交付资料
       const fields = normalizeManualFormSchema(item.manualFormSchema)
       if (fields.length === 0) {
         return

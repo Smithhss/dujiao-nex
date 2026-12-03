@@ -8,9 +8,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
@@ -23,6 +27,25 @@ import (
 // ErrUpstreamAuthFailed 上游鉴权失败（401/403）。
 // 上游协议要求：这类错误必须暂停自动调用并告警，禁止自动重试。
 var ErrUpstreamAuthFailed = errors.New("upstream auth failed")
+
+const (
+	// maxRequestAttempts 单次上游请求的最大尝试次数（含首次）。
+	maxRequestAttempts = 3
+	// retryWaitMax 单次重试的最长等待，防止上游返回异常大的 Retry-After 卡住调用方。
+	retryWaitMax = 30 * time.Second
+)
+
+var requestLimitingDisabled atomic.Bool
+
+// SetRequestPacing 关闭或恢复客户端限速，返回还原函数。
+// 仅用于测试：批量巡检/导入用例会发出数百次请求，不能按生产配额逐次等待。
+func SetRequestPacing(burst int, interval time.Duration) (restore func()) {
+	previous := requestLimitingDisabled.Load()
+	requestLimitingDisabled.Store(burst <= 0 || interval <= 0)
+	return func() {
+		requestLimitingDisabled.Store(previous)
+	}
+}
 
 // IsUpstreamAuthError 判断错误是否属于上游鉴权失败（401/403）。
 func IsUpstreamAuthError(err error) bool {
@@ -212,6 +235,16 @@ func (a *DujiaoNextAdapter) CreateOrder(ctx context.Context, req CreateUpstreamO
 	}
 	var result CreateUpstreamOrderResp
 	if err := a.doRequest(ctx, http.MethodPost, "/api/v1/upstream/orders", req, &result); err != nil {
+		// 鉴权失败必须保留为错误，交由采购层暂停来源并告警，不能降级成普通业务失败。
+		if IsUpstreamAuthError(err) {
+			return nil, err
+		}
+		// 上游明确拒绝（非 200 且带错误码，如 insufficient_balance）按业务失败返回，
+		// 由调用方按错误码决定是否切换来源或重试；网络/超时等无错误码的错误仍按错误返回。
+		var ue *upstreamHTTPError
+		if errors.As(err, &ue) && ue.Code != "" {
+			return &CreateUpstreamOrderResp{OK: false, ErrorCode: ue.Code, ErrorMessage: ue.Message}, nil
+		}
 		return nil, err
 	}
 	return &result, nil
@@ -234,6 +267,10 @@ func (a *DujiaoNextAdapter) CancelOrder(ctx context.Context, orderID uint) error
 		OK bool `json:"ok"`
 	}
 	if err := a.doRequest(ctx, http.MethodPost, path, nil, &result); err != nil {
+		var ue *upstreamHTTPError
+		if errors.As(err, &ue) && ue.Code == "cancel_not_allowed" {
+			return fmt.Errorf("%w: %s", ErrUpstreamCancelNotAllowed, ue.Message)
+		}
 		return err
 	}
 	if !result.OK {
@@ -242,21 +279,43 @@ func (a *DujiaoNextAdapter) CancelOrder(ctx context.Context, orderID uint) error
 	return nil
 }
 
-// DownloadImage 下载图片到本地
+// maxUpstreamImageBytes 单张上游图片的下载上限，防止异常响应写满磁盘。
+const maxUpstreamImageBytes = 10 << 20
+
+var allowedUpstreamImageExts = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
+
+// DownloadImage 下载图片到本地。
+// 只下载与上游站点同主机的图片（含重定向），防止上游返回内网/元数据地址把内部响应落到公开的 /uploads；
+// 其它主机的图片由调用方保留原始 URL。
 func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) (string, error) {
 	// 相对路径转绝对 URL
 	fullURL := imageURL
 	if strings.HasPrefix(imageURL, "/") {
 		fullURL = a.baseURL + imageURL
 	}
+	base, err := url.Parse(a.baseURL)
+	if err != nil {
+		return "", fmt.Errorf("parse base url: %w", err)
+	}
+	target, err := url.Parse(fullURL)
+	if err != nil || !strings.EqualFold(target.Host, base.Host) {
+		return "", fmt.Errorf("download image: host not allowed: %s", fullURL)
+	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return "", fmt.Errorf("create download request: %w", err)
 	}
 	req.Header.Set("User-Agent", upstreamUserAgent)
 
-	resp, err := a.client.Do(req)
+	client := *a.client
+	client.CheckRedirect = func(next *http.Request, _ []*http.Request) error {
+		if !strings.EqualFold(next.URL.Host, base.Host) {
+			return fmt.Errorf("download image: redirect host not allowed: %s", next.URL.Host)
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("download image: %w", err)
 	}
@@ -266,14 +325,9 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 		return "", fmt.Errorf("download image: status %d", resp.StatusCode)
 	}
 
-	// 确定文件扩展名
-	ext := filepath.Ext(imageURL)
-	if ext == "" || len(ext) > 6 {
+	ext := strings.ToLower(path.Ext(target.Path))
+	if !allowedUpstreamImageExts[ext] {
 		ext = ".jpg"
-	}
-	// 去除 query string
-	if idx := strings.Index(ext, "?"); idx > 0 {
-		ext = ext[:idx]
 	}
 
 	filename := uuid.New().String() + ext
@@ -287,9 +341,16 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	if err != nil {
 		return "", fmt.Errorf("create file: %w", err)
 	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, resp.Body); err != nil {
+	written, err := io.Copy(f, io.LimitReader(resp.Body, maxUpstreamImageBytes+1))
+	closeErr := f.Close()
+	if err == nil && written > maxUpstreamImageBytes {
+		err = fmt.Errorf("image exceeds %d bytes", maxUpstreamImageBytes)
+	}
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(filePath)
 		return "", fmt.Errorf("write file: %w", err)
 	}
 
@@ -297,7 +358,8 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	return "/uploads/upstream/" + filename, nil
 }
 
-// doRequest 发送签名请求
+// doRequest 发送签名请求。被限流（429）时按 Retry-After 或退避等待后重试，
+// 并对同一远端的所有请求做客户端节流，避免批量导入把上游打满后只导入一部分。
 func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, body interface{}, result interface{}) error {
 	var bodyBytes []byte
 	if body != nil {
@@ -314,64 +376,63 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 		signPath = path[:idx]
 	}
 
-	// 本地限速（上游文档 §11）：等待受 ctx 约束，超时返回可重试的 ErrUpstreamThrottled。
-	if a.limiter != nil {
-		releaseLimiter, _, limitErr := a.limiter.acquire(ctx, classifyUpstreamRequest(method, signPath))
-		if limitErr != nil {
-			return limitErr
-		}
-		defer releaseLimiter()
-	}
-
-	timestamp := time.Now().Unix()
-	nonce := uuid.NewString()
-	signature := SignV2(a.apiSecret, method, signPath, timestamp, nonce, bodyBytes)
-
-	url := a.baseURL + path
-	var bodyReader io.Reader
-	if bodyBytes != nil {
-		bodyReader = bytes.NewReader(bodyBytes)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
-	if err != nil {
-		return fmt.Errorf("create request: %w", err)
-	}
-
-	req.Header.Set(HeaderApiKey, a.apiKey)
-	req.Header.Set(HeaderTimestamp, fmt.Sprintf("%d", timestamp))
-	req.Header.Set(HeaderNonce, nonce)
-	req.Header.Set(HeaderSignature, signature)
-	req.Header.Set("User-Agent", upstreamUserAgent)
-	if bodyBytes != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("send request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("read response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		// 尝试解析结构化错误响应
-		var errPayload struct {
-			ErrorCode    string `json:"error_code"`
-			ErrorMessage string `json:"error_message"`
-		}
-		_ = json.Unmarshal(respBody, &errPayload)
-
-		upstreamErr := &upstreamHTTPError{
-			Status:  resp.StatusCode,
-			Code:    errPayload.ErrorCode,
-			Message: errPayload.ErrorMessage,
+	requestClass := classifyUpstreamRequest(method, signPath)
+	for attempt := 1; ; attempt++ {
+		releaseLimiter := func() {}
+		if a.limiter != nil && !requestLimitingDisabled.Load() {
+			var limitErr error
+			releaseLimiter, _, limitErr = a.limiter.acquire(ctx, requestClass)
+			if limitErr != nil {
+				return limitErr
+			}
 		}
 
+		// 每次实际请求都生成新的 timestamp/nonce；重试不能复用已发送的签名。
+		timestamp := time.Now().Unix()
+		nonce := uuid.NewString()
+		signature := SignV2(a.apiSecret, method, signPath, timestamp, nonce, bodyBytes)
+
+		var bodyReader io.Reader
+		if bodyBytes != nil {
+			bodyReader = bytes.NewReader(bodyBytes)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, a.baseURL+path, bodyReader)
+		if err != nil {
+			releaseLimiter()
+			return fmt.Errorf("create request: %w", err)
+		}
+
+		req.Header.Set(HeaderApiKey, a.apiKey)
+		req.Header.Set(HeaderTimestamp, fmt.Sprintf("%d", timestamp))
+		req.Header.Set(HeaderNonce, nonce)
+		req.Header.Set(HeaderSignature, signature)
+		req.Header.Set("User-Agent", upstreamUserAgent)
+		if bodyBytes != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		resp, err := a.client.Do(req)
+		if err != nil {
+			releaseLimiter()
+			return fmt.Errorf("send request: %w", err)
+		}
+		respBody, readErr := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		releaseLimiter()
+		if readErr != nil {
+			return fmt.Errorf("read response: %w", readErr)
+		}
+
+		if resp.StatusCode == http.StatusOK {
+			if result != nil {
+				if err := json.Unmarshal(respBody, result); err != nil {
+					return fmt.Errorf("unmarshal response: %w", err)
+				}
+			}
+			return nil
+		}
+
+		upstreamErr := newUpstreamHTTPError(resp.StatusCode, respBody)
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			// 鉴权失败：只记录定位字段，不打印响应体（避免敏感内容进日志），
 			// 并让上层据此判定"不可重试"。
@@ -379,7 +440,7 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 				"method", method,
 				"path", path,
 				"status", resp.StatusCode,
-				"code", errPayload.ErrorCode,
+				"code", upstreamErr.Code,
 			)
 			return fmt.Errorf("%w: %v", ErrUpstreamAuthFailed, upstreamErr)
 		}
@@ -387,17 +448,77 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 		// 不记录原始响应体：可能含敏感内容（上游文档 §8）；只保留可定位的 status/code/message。
 		logger.Warnw("upstream_request_error",
 			"method", method, "path", path,
-			"status", resp.StatusCode,
-			"code", errPayload.ErrorCode,
-			"message", sanitizeUpstreamMessage(errPayload.ErrorMessage))
+			"status", resp.StatusCode, "attempt", attempt,
+			"code", upstreamErr.Code,
+			"message", sanitizeUpstreamMessage(upstreamErr.Message))
+
+		if attempt < maxRequestAttempts && shouldRetryUpstream(resp.StatusCode, method) {
+			wait := upstreamRetryWait(resp, attempt)
+			// 剩余期限不够等待时，这次重试注定等不到，直接返回上游错误。
+			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= wait {
+				return upstreamErr
+			}
+			if waitErr := sleepCtx(ctx, wait); waitErr != nil {
+				return upstreamErr
+			}
+			continue
+		}
+
 		return upstreamErr
 	}
+}
 
-	if result != nil {
-		if err := json.Unmarshal(respBody, result); err != nil {
-			return fmt.Errorf("unmarshal response: %w", err)
+func newUpstreamHTTPError(status int, respBody []byte) *upstreamHTTPError {
+	var errPayload struct {
+		ErrorCode    string `json:"error_code"`
+		ErrorMessage string `json:"error_message"`
+	}
+	_ = json.Unmarshal(respBody, &errPayload)
+	return &upstreamHTTPError{
+		Status:  status,
+		Code:    errPayload.ErrorCode,
+		Message: errPayload.ErrorMessage,
+	}
+}
+
+// shouldRetryUpstream 429 表示请求被限流拒绝、上游没有处理，任何方法重试都安全；
+// 网关类 5xx 只对幂等请求重试，避免重复创建采购单。
+func shouldRetryUpstream(status int, method string) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
+	if method == http.MethodGet || method == http.MethodHead {
+		switch status {
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
 		}
 	}
+	return false
+}
 
-	return nil
+func upstreamRetryWait(resp *http.Response, attempt int) time.Duration {
+	wait := time.Duration(attempt) * time.Second
+	if header := strings.TrimSpace(resp.Header.Get("Retry-After")); header != "" {
+		if seconds, err := strconv.Atoi(header); err == nil && seconds >= 0 {
+			wait = time.Duration(seconds) * time.Second
+		}
+	}
+	if wait > retryWaitMax {
+		wait = retryWaitMax
+	}
+	return wait
+}
+
+func sleepCtx(ctx context.Context, wait time.Duration) error {
+	if wait <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

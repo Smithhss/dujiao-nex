@@ -2,8 +2,13 @@ package epayadapter
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	gatewaycommon "github.com/dujiao-next/internal/modules/payment/infrastructure/gateway/common"
@@ -18,18 +23,19 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// epayAdapter 是 epay 网关的 paymentcontract.GatewayProvider + paymentcontract.GatewayCallbackVerifier 实现。
-// epay 没有主动查询 API，callback 是同步 form POST（不是 JSON webhook），
+// epayAdapter 是 epay 网关的 paymentcontract.GatewayProvider + paymentcontract.GatewayCallbackVerifier + paymentcontract.GatewayPayerIPChecker 实现。
+// epay 不在管理端通用 CapturePayment 中走 GatewayCapturer，callback 是同步 form POST（不是 JSON webhook），
 // 所以**不**实现 paymentcontract.GatewayCapturer 和 paymentcontract.GatewayWebhooker。
 type epayAdapter struct{}
 
 // NewEpayAdapter 实例化 epay adapter。
 func NewEpayAdapter() paymentcontract.GatewayProvider { return &epayAdapter{} }
 
-// 编译期断言 epayAdapter 实现了 paymentcontract.GatewayProvider 和 paymentcontract.GatewayCallbackVerifier。
+// 编译期断言 epayAdapter 实现了 paymentcontract.GatewayProvider、GatewayCallbackVerifier 和 GatewayPayerIPChecker。
 var (
 	_ paymentcontract.GatewayProvider         = (*epayAdapter)(nil)
 	_ paymentcontract.GatewayCallbackVerifier = (*epayAdapter)(nil)
+	_ paymentcontract.GatewayPayerIPChecker   = (*epayAdapter)(nil)
 )
 
 // Type 返回 provider 标识。
@@ -148,14 +154,72 @@ func (a *epayAdapter) CreatePayment(ctx context.Context, raw jsonmap.JSON, input
 		payload["original_currency"] = originalCurrency
 	}
 
+	redirectURL := result.PayURL
+	if mode == constants.PaymentInteractionRedirect && epaySubmitPOST(payload) {
+		formURL, token, formErr := epayRedirectFormURL(input.PaymentID, returnURL, notifyURL)
+		if formErr != nil {
+			return nil, formErr
+		}
+		payload["token"] = token
+		redirectURL = formURL
+	}
+
 	return &paymentcontract.GatewayCreateResult{
 		ProviderRef:  result.TradeNo,
-		RedirectURL:  result.PayURL,
+		RedirectURL:  redirectURL,
 		QRCodeURL:    result.QRCode,
 		Payload:      payload,
 		AmountSent:   payAmount,
 		CurrencySent: payCurrency,
 	}, nil
+}
+
+func epaySubmitPOST(payload jsonmap.JSON) bool {
+	method, _ := payload["submit_method"].(string)
+	return strings.EqualFold(strings.TrimSpace(method), http.MethodPost)
+}
+
+// epayRedirectFormURL 把 v2 跳转收成站内表单地址。域名优先取 return_url，为空再退回 notify_url。
+func epayRedirectFormURL(paymentID uint, returnURL, notifyURL string) (string, string, error) {
+	if paymentID == 0 {
+		return "", "", fmt.Errorf("%w: epay redirect payment id is required", paymentcontract.ErrGatewayConfigInvalid)
+	}
+	originSource := strings.TrimSpace(returnURL)
+	if originSource == "" {
+		originSource = strings.TrimSpace(notifyURL)
+	}
+	origin, err := httpOrigin(originSource)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: epay redirect url origin", paymentcontract.ErrGatewayConfigInvalid)
+	}
+	token, err := newEpayRedirectToken()
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %v", paymentcontract.ErrGatewayRequestFailed, err)
+	}
+	formURL := origin + "/api/v1/payments/epay-redirect?payment_id=" + strconv.FormatUint(uint64(paymentID), 10) + "&token=" + token
+	return formURL, token, nil
+}
+
+func httpOrigin(raw string) (string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", err
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", fmt.Errorf("url scheme %q", parsed.Scheme)
+	}
+	if parsed.Host == "" {
+		return "", fmt.Errorf("url host is empty")
+	}
+	return parsed.Scheme + "://" + parsed.Host, nil
+}
+
+func newEpayRedirectToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // VerifyCallback 实现 paymentcontract.GatewayCallbackVerifier。epay 用 form POST，body 参数忽略。
@@ -204,6 +268,45 @@ func (a *epayAdapter) VerifyCallback(raw jsonmap.JSON, form map[string][]string,
 		Currency:    "CNY",
 		PaidAt:      nil, // epay callback 不带付款时间字段
 		Payload:     gatewaycommon.FormToJSON(form),
+	}, nil
+}
+
+// RequiresPayerIPCheck 返回当前易支付渠道是否开启下单与支付 IP 一致性校验。
+func (a *epayAdapter) RequiresPayerIPCheck(raw jsonmap.JSON) bool {
+	cfg, err := epay.ParseConfig(raw)
+	if err != nil || cfg == nil {
+		return false
+	}
+	return cfg.CheckPayerIP
+}
+
+// QueryPayerIP 主动查询易支付订单状态与付款人 IP。
+func (a *epayAdapter) QueryPayerIP(ctx context.Context, raw jsonmap.JSON, input paymentcontract.GatewayPayerIPCheckInput) (*paymentcontract.GatewayPayerIPCheckResult, error) {
+	cfg, err := a.parseConfig(raw)
+	if err != nil {
+		return nil, err
+	}
+	res, err := epay.QueryOrder(ctx, cfg, epay.QueryInput{
+		OutTradeNo: strings.TrimSpace(input.OrderNo),
+		TradeNo:    strings.TrimSpace(input.ProviderRef),
+	})
+	if err != nil {
+		return nil, mapEpayError(err)
+	}
+	var amount money.Amount
+	if moneyStr := strings.TrimSpace(res.Money); moneyStr != "" {
+		d, parseErr := decimal.NewFromString(moneyStr)
+		if parseErr != nil {
+			return nil, fmt.Errorf("%w: invalid epay query money %q", paymentcontract.ErrGatewayResponseInvalid, res.Money)
+		}
+		amount = money.FromDecimal(d)
+	}
+	return &paymentcontract.GatewayPayerIPCheckResult{
+		Paid:        res.Status == 1,
+		PayerIP:     strings.TrimSpace(res.ClientIP),
+		ProviderRef: strings.TrimSpace(res.TradeNo),
+		Amount:      amount,
+		Raw:         jsonmap.JSON(res.Raw),
 	}, nil
 }
 

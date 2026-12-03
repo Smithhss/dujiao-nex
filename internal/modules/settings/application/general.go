@@ -10,6 +10,9 @@ import (
 	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+
+	settingscontract "github.com/dujiao-next/internal/modules/settings/contract"
+	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 )
 
 var (
@@ -25,20 +28,15 @@ const (
 	orderPaymentExpireMinutesMin     = 1
 	orderPaymentExpireMinutesMax     = 10080
 
-	orderRefundMaxDaysDefault = 30
-	orderRefundMaxDaysMin     = 0
-	orderRefundMaxDaysMax     = 3650
+	orderRefundMaxDaysDefault = settingscontract.DefaultOrderMaxRefundDays
+	orderRefundMaxDaysMin     = settingscontract.OrderMaxRefundDaysMin
+	orderRefundMaxDaysMax     = settingscontract.OrderMaxRefundDaysLimit
 )
 
 // OrderConfig 订单配置。
 type OrderConfig struct {
 	PaymentExpireMinutes int `json:"payment_expire_minutes"`
 	MaxRefundDays        int `json:"max_refund_days"`
-}
-
-// OrderRefundConfig 订单退款配置。
-type OrderRefundConfig struct {
-	MaxRefundDays int `json:"max_refund_days"`
 }
 
 // SiteBrand 站点品牌信息
@@ -69,8 +67,8 @@ func DefaultPaymentFeeConfig() PaymentFeeConfig {
 func NormalizePaymentFeeConfig(value jsonmap.JSON) jsonmap.JSON {
 	config := DefaultPaymentFeeConfig()
 	if value != nil {
-		config.CustomerFeeEnabled = parseSettingBool(value[constants.SettingFieldCustomerFeeEnabled])
-		config.ReuseLegacyOrderFeePayment = parseSettingBool(value[constants.SettingFieldReuseLegacyOrderFeePayment])
+		config.CustomerFeeEnabled = settingsvalue.ParseBool(value[constants.SettingFieldCustomerFeeEnabled])
+		config.ReuseLegacyOrderFeePayment = settingsvalue.ParseBool(value[constants.SettingFieldReuseLegacyOrderFeePayment])
 	}
 	return jsonmap.JSON{
 		constants.SettingFieldCustomerFeeEnabled:         config.CustomerFeeEnabled,
@@ -128,19 +126,13 @@ func NormalizeOrderConfig(cfg OrderConfig) OrderConfig {
 }
 
 // DefaultOrderRefundConfig 默认订单退款配置。
-func DefaultOrderRefundConfig() OrderRefundConfig {
-	return OrderRefundConfig{
-		MaxRefundDays: DefaultOrderConfig().MaxRefundDays,
-	}
+func DefaultOrderRefundConfig() settingscontract.OrderRefundConfig {
+	return settingscontract.DefaultOrderRefundConfig()
 }
 
 // NormalizeOrderRefundConfig 归一化订单退款配置。
-func NormalizeOrderRefundConfig(cfg OrderRefundConfig) OrderRefundConfig {
-	normalized := NormalizeOrderConfig(OrderConfig{
-		PaymentExpireMinutes: DefaultOrderConfig().PaymentExpireMinutes,
-		MaxRefundDays:        cfg.MaxRefundDays,
-	})
-	return OrderRefundConfig{MaxRefundDays: normalized.MaxRefundDays}
+func NormalizeOrderRefundConfig(cfg settingscontract.OrderRefundConfig) settingscontract.OrderRefundConfig {
+	return settingscontract.NormalizeOrderRefundConfig(cfg)
 }
 
 // orderConfigFromJSON 从 JSON map 解析订单配置。
@@ -210,32 +202,18 @@ func (s *Service) GetOrderConfig(defaultCfg config.OrderConfig) (OrderConfig, er
 }
 
 // GetOrderRefundConfig 获取订单退款配置。
-func (s *Service) GetOrderRefundConfig() (OrderRefundConfig, error) {
+func (s *Service) GetOrderRefundConfig() (settingscontract.OrderRefundConfig, error) {
 	fallback := DefaultOrderRefundConfig()
 	cfg, err := s.GetOrderConfig(config.OrderConfig{})
 	if err != nil {
 		return fallback, err
 	}
-	return OrderRefundConfig{MaxRefundDays: cfg.MaxRefundDays}, nil
+	return settingscontract.OrderRefundConfig{MaxRefundDays: cfg.MaxRefundDays}, nil
 }
 
 // IsOrderRefundWindowExpired 判断订单是否已超过可退款时间窗口（优先 paidAt，其次 createdAt）。
 func IsOrderRefundWindowExpired(createdAt time.Time, paidAt *time.Time, maxRefundDays int, now time.Time) bool {
-	normalizedDays := NormalizeOrderRefundConfig(OrderRefundConfig{
-		MaxRefundDays: maxRefundDays,
-	}).MaxRefundDays
-	if normalizedDays == 0 {
-		return false
-	}
-	baseAt := createdAt
-	if paidAt != nil && !paidAt.IsZero() {
-		baseAt = *paidAt
-	}
-	if baseAt.IsZero() {
-		return false
-	}
-	deadline := baseAt.AddDate(0, 0, normalizedDays)
-	return now.After(deadline)
+	return settingscontract.IsOrderRefundWindowExpired(createdAt, paidAt, maxRefundDays, now)
 }
 
 // GetOrderPaymentExpireMinutes 获取订单超时分钟配置
@@ -275,7 +253,19 @@ func (s *Service) GetRegistrationEnabled(defaultValue bool) (bool, error) {
 	if !ok {
 		return defaultValue, nil
 	}
-	return parseSettingBool(raw), nil
+	return settingsvalue.ParseBool(raw), nil
+}
+
+// GetRegistrationInviteOnly 获取"仅凭邀请码注册"开关（默认关闭）
+func (s *Service) GetRegistrationInviteOnly() (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	value, err := s.GetByKey(constants.SettingKeyRegistrationConfig)
+	if err != nil || value == nil {
+		return false, err
+	}
+	return settingsvalue.ParseBool(value[constants.SettingFieldRegistrationInviteOnly]), nil
 }
 
 // GetEmailVerificationEnabled 获取邮箱验证开关
@@ -294,7 +284,7 @@ func (s *Service) GetEmailVerificationEnabled(defaultValue bool) (bool, error) {
 	if !ok {
 		return defaultValue, nil
 	}
-	return parseSettingBool(raw), nil
+	return settingsvalue.ParseBool(raw), nil
 }
 
 // GetRegistrationEmailDomainPolicy 获取注册邮箱域名白名单策略。
@@ -311,7 +301,7 @@ func (s *Service) GetRegistrationEmailDomainPolicy() (RegistrationEmailDomainPol
 		return policy, nil
 	}
 	if raw, ok := value[constants.SettingFieldEmailDomainAllowlistEnabled]; ok {
-		policy.Enabled = parseSettingBool(raw)
+		policy.Enabled = settingsvalue.ParseBool(raw)
 	}
 	policy.AllowedDomains = normalizeRegistrationEmailDomains(value[constants.SettingFieldAllowedEmailDomains])
 	return policy, nil
@@ -402,7 +392,7 @@ func (s *Service) GetWalletOnlyPayment() bool {
 	if !ok {
 		return false
 	}
-	return parseSettingBool(raw)
+	return settingsvalue.ParseBool(raw)
 }
 
 // GetPaymentFeeConfig 获取支付手续费与旧订单兼容配置。
@@ -417,8 +407,8 @@ func (s *Service) GetPaymentFeeConfig() PaymentFeeConfig {
 	}
 	normalized := NormalizePaymentFeeConfig(value)
 	return PaymentFeeConfig{
-		CustomerFeeEnabled:         parseSettingBool(normalized[constants.SettingFieldCustomerFeeEnabled]),
-		ReuseLegacyOrderFeePayment: parseSettingBool(normalized[constants.SettingFieldReuseLegacyOrderFeePayment]),
+		CustomerFeeEnabled:         settingsvalue.ParseBool(normalized[constants.SettingFieldCustomerFeeEnabled]),
+		ReuseLegacyOrderFeePayment: settingsvalue.ParseBool(normalized[constants.SettingFieldReuseLegacyOrderFeePayment]),
 	}
 }
 
