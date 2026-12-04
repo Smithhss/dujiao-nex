@@ -1,6 +1,6 @@
 /* =========================================================================
-   D&J Studio — vault 模板设计令牌（"数字礼券店" v2）
-   方向: Vibrant & Block-based · 靛蓝 + 金 + 宝石青 · 圆体 Rubik
+   D&J Studio — vault 模板设计令牌（"数字礼券店" v3）
+   方向: AccountBoy-inspired · 朱红 + 墨黑 + 冷灰 · Apple 系统字体
    作用域: 全部选择器限定在 .vault-scope / body.vault-tokens 下，不影响 classic 模板。
            暗色跟随全局 .dark（document.documentElement）。
 
@@ -23,30 +23,30 @@
 /* ---------- Tokens: 亮色（默认） ---------- */
 .vault-scope,
 body.vault-tokens {
-  --font-head: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-body: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 
-  --bg: #f6f6fb;
-  --bg-warm: #edecf6;
+  --bg: #f6f7f8;
+  --bg-warm: #eef0f3;
   --surface: #ffffff;
-  --surface-2: #eef0f8;
-  --ink: #1c1b2e;
-  --ink-2: #565574;
-  --ink-3: #8584a0;
-  --border: #e6e5f1;
-  --border-strong: #d2d1e4;
+  --surface-2: #f2f4f6;
+  --ink: #17191c;
+  --ink-2: #5d6269;
+  --ink-3: #8b9097;
+  --border: #e6e8eb;
+  --border-strong: #d6d9de;
 
-  --red: #4f46e5;
-  --red-strong: #4338ca;
-  --red-soft: #ecebfb;
+  --red: #e2382f;
+  --red-strong: #c92b23;
+  --red-soft: #fff0ed;
   --gold: #f59e0b;
   --gold-strong: #b6770a;
   --gold-soft: #fdf0d7;
   --teal: #0ea5a4;
   --teal-strong: #0c8584;
   --teal-soft: #d6f3f2;
-  --plum: #7c3aed;
-  --plum-soft: #f1e9fe;
+  --plum: #2868c7;
+  --plum-soft: #eef4ff;
 
   --on-red: #ffffff;
   --on-gold: #1c1b2e;
@@ -65,7 +65,7 @@ body.vault-tokens {
   --shadow-sm: 0 2px 8px -3px rgba(33, 26, 23, 0.14);
   --shadow: 0 14px 30px -18px rgba(33, 26, 23, 0.28);
   --shadow-lg: 0 26px 50px -24px rgba(33, 26, 23, 0.32);
-  --ring: 0 0 0 4px rgba(79, 70, 229, 0.2);
+  --ring: 0 0 0 4px rgba(226, 56, 47, 0.14);
 
   --gap-block: 56px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -129,27 +129,27 @@ body.vault-tokens {
 /* ---------- Tokens: 暗色（跟随全局 .dark） ---------- */
 .dark .vault-scope,
 .dark body.vault-tokens {
-  --bg: #15151f;
-  --bg-warm: #1c1c28;
-  --surface: #1f1f2c;
-  --surface-2: #292838;
-  --ink: #ececf6;
-  --ink-2: #b6b5cf;
-  --ink-3: #85849e;
-  --border: #333247;
-  --border-strong: #45445c;
+  --bg: #111214;
+  --bg-warm: #181a1e;
+  --surface: #1c1e22;
+  --surface-2: #25282d;
+  --ink: #f3f4f6;
+  --ink-2: #b8bdc5;
+  --ink-3: #858b95;
+  --border: #2d3036;
+  --border-strong: #41454c;
 
-  --red: #6366f1;
-  --red-strong: #818cf8;
-  --red-soft: #272449;
+  --red: #ff5a4f;
+  --red-strong: #ff7a70;
+  --red-soft: #3a1c1a;
   --gold: #f6b73c;
   --gold-strong: #f8c869;
   --gold-soft: #38320f;
   --teal: #2dd4bf;
   --teal-strong: #5ee0d0;
   --teal-soft: #123230;
-  --plum: #a78bfa;
-  --plum-soft: #2c2447;
+  --plum: #78b7ff;
+  --plum-soft: #162a3f;
 
   --on-red: #ffffff;
   --on-gold: #1c1b2e;
@@ -158,7 +158,7 @@ body.vault-tokens {
   --shadow-sm: 0 2px 8px -3px rgba(0, 0, 0, 0.5);
   --shadow: 0 16px 32px -18px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 28px 54px -22px rgba(0, 0, 0, 0.66);
-  --ring: 0 0 0 4px rgba(99, 102, 241, 0.32);
+  --ring: 0 0 0 4px rgba(255, 90, 79, 0.24);
 }
 
 /* ---------- Base（限定在作用域内） ----------

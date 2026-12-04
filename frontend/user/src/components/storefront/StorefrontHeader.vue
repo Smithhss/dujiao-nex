@@ -2,8 +2,9 @@
   <header ref="headerEl" class="storefront-header" :style="{ top: `${topOffset}px` }">
     <div class="sf-nav">
       <RouterLink class="sf-brand" to="/" :title="brandName">
+        <BrandMark v-if="!brandLogo" />
         <img v-if="brandLogo" :src="brandLogo" :alt="brandName" class="sf-brand-image" />
-        <span v-else class="sf-brand-text">{{ brandName }}</span>
+        <span class="sf-brand-text">{{ brandName }}</span>
       </RouterLink>
 
       <nav class="sf-main" :aria-label="t('storefrontHeader.menu')">
@@ -50,13 +51,33 @@
         </button>
       </nav>
 
+      <form class="sf-search" role="search" @submit.prevent="submitSearch">
+        <Search class="sf-search-icon" aria-hidden="true" />
+        <input
+          v-model="searchQuery"
+          type="search"
+          class="sf-search-input"
+          :placeholder="t('products.searchBoxPlaceholder')"
+          :aria-label="t('storefrontHeader.search')"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="sf-search-clear"
+          :aria-label="t('blog.searchClear')"
+          @click="searchQuery = ''"
+        >
+          <X aria-hidden="true" />
+        </button>
+      </form>
+
       <div class="sf-actions">
         <div class="sf-desktop-actions">
-          <RouterLink class="sf-icon-button" to="/products" :aria-label="t('storefrontHeader.search')" @click="closeAll">
+          <button type="button" class="sf-icon-button sf-search-trigger" :aria-label="t('storefrontHeader.search')" @click="openSearch">
             <Search aria-hidden="true" />
-          </RouterLink>
+          </button>
           <RouterLink class="sf-icon-button" to="/cart" :aria-label="t('navbar.cart')" @click="closeAll">
-            <ShoppingCart aria-hidden="true" />
+            <ShoppingBag aria-hidden="true" />
             <span v-if="cartCount > 0" class="sf-cart-count">{{ cartCount > 99 ? '99+' : cartCount }}</span>
           </RouterLink>
           <button
@@ -73,9 +94,9 @@
         </div>
 
         <div class="sf-mobile-actions">
-          <RouterLink class="sf-icon-button" to="/products" :aria-label="t('storefrontHeader.search')">
+          <button type="button" class="sf-icon-button" :aria-label="t('storefrontHeader.search')" @click="openSearch">
             <Search aria-hidden="true" />
-          </RouterLink>
+          </button>
           <button
             ref="mobileMenuButton"
             type="button"
@@ -92,6 +113,30 @@
         </div>
       </div>
     </div>
+
+    <Transition name="sf-account">
+      <form v-if="searchOpen" class="sf-mobile-search" role="search" @submit.prevent="submitSearch">
+        <Search class="sf-search-icon" aria-hidden="true" />
+        <input
+          ref="mobileSearchInput"
+          v-model="searchQuery"
+          type="search"
+          class="sf-search-input"
+          :placeholder="t('products.searchBoxPlaceholder')"
+          :aria-label="t('storefrontHeader.search')"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          class="sf-search-clear"
+          :aria-label="t('blog.searchClear')"
+          @click="searchQuery = ''"
+        >
+          <X aria-hidden="true" />
+        </button>
+        <button type="submit" class="sf-mobile-search-submit">{{ t('storefrontHeader.search') }}</button>
+      </form>
+    </Transition>
 
     <Transition name="sf-account">
       <div v-if="accountOpen" class="sf-account-popover">
@@ -378,7 +423,7 @@ import {
   Menu,
   Moon,
   Search,
-  ShoppingCart,
+  ShoppingBag,
   Sun,
   UserRound,
   X,
@@ -392,6 +437,7 @@ import { useUserAuthStore } from '../../stores/userAuth'
 import { buildCategoryGroups, createCategoryMap, normalizeCategoryParentId, type CategoryGroup, type PublicCategory } from '../../utils/category'
 import { getImageUrl } from '../../utils/image'
 import { useTheme } from '../../utils/theme'
+import BrandMark from './BrandMark.vue'
 
 interface HeaderLink {
   key: string
@@ -420,12 +466,15 @@ const { formatPrice, getLocalizedText } = useLocalized()
 const headerEl = ref<HTMLElement | null>(null)
 const accountButton = ref<HTMLButtonElement | null>(null)
 const mobileMenuButton = ref<HTMLButtonElement | null>(null)
+const mobileSearchInput = ref<HTMLInputElement | null>(null)
 const categoryMenuTrigger = ref<HTMLElement | null>(null)
 const categories = ref<PublicCategory[]>([])
 const desktopMenuOpen = ref(false)
 const helpPanelOpen = ref(false)
 const mobileMenuOpen = ref(false)
 const accountOpen = ref(false)
+const searchOpen = ref(false)
+const searchQuery = ref('')
 const activeCategory = ref<CategoryGroup | null>(null)
 const menuProducts = ref<any[]>([])
 const menuProductsLoading = ref(false)
@@ -595,10 +644,33 @@ const toggleAccount = () => {
   desktopMenuOpen.value = false
 }
 
+const openSearch = async () => {
+  accountOpen.value = false
+  desktopMenuOpen.value = false
+  helpPanelOpen.value = false
+  if (mobileMenuOpen.value) {
+    closeMobileMenu()
+  }
+  searchOpen.value = true
+  await nextTick()
+  mobileSearchInput.value?.focus()
+}
+
+const submitSearch = () => {
+  const keyword = searchQuery.value.trim()
+  searchOpen.value = false
+  closeAll()
+  void router.push({
+    name: 'products',
+    query: keyword ? { search: keyword } : {},
+  })
+}
+
 const closeAll = () => {
   accountOpen.value = false
   desktopMenuOpen.value = false
   helpPanelOpen.value = false
+  searchOpen.value = false
   if (mobileMenuOpen.value) {
     closeMobileMenu()
   }
@@ -631,6 +703,10 @@ const handleMobileServiceLink = (event: MouseEvent, link: HeaderLink) => {
 }
 
 const onDocumentClick = (event: MouseEvent) => {
+  if (searchOpen.value) {
+    const target = event.target as Node
+    if (!headerEl.value?.contains(target)) searchOpen.value = false
+  }
   if (!accountOpen.value) return
   const target = event.target as Node
   if (headerEl.value?.contains(target)) return
@@ -639,6 +715,10 @@ const onDocumentClick = (event: MouseEvent) => {
 
 const onKeydown = (event: KeyboardEvent) => {
   if (event.key !== 'Escape') return
+  if (searchOpen.value) {
+    searchOpen.value = false
+    return
+  }
   if (accountOpen.value) {
     accountOpen.value = false
     accountButton.value?.focus()
@@ -716,7 +796,8 @@ onUnmounted(() => {
 .sf-brand {
   display: inline-flex;
   align-items: center;
-  min-width: 118px;
+  gap: 9px;
+  min-width: 138px;
   color: var(--sf-ink);
   text-decoration: none;
 }
@@ -730,9 +811,9 @@ onUnmounted(() => {
 
 .sf-brand-text {
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.025em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -744,6 +825,120 @@ onUnmounted(() => {
   justify-content: center;
   gap: 2px;
   min-width: 0;
+}
+
+.sf-search {
+  position: relative;
+  display: flex;
+  flex: 0 0 248px;
+  align-items: center;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ui-bg-elevated) 82%, var(--ui-bg-soft));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 2px rgba(0, 0, 0, 0.025);
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.sf-search:focus-within {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  background: var(--ui-bg-elevated);
+  box-shadow: 0 0 0 3px var(--ui-focus-ring), 0 8px 20px -18px rgba(0, 0, 0, 0.4);
+}
+
+.sf-search-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ui-text-muted);
+}
+
+.sf-search-input {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+
+.sf-search-input::placeholder {
+  color: var(--ui-text-muted);
+}
+
+.sf-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.sf-search-clear {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text-muted);
+}
+
+.sf-search-clear:hover {
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-primary);
+}
+
+.sf-search-clear svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sf-icon-button.sf-search-trigger {
+  display: none;
+}
+
+.sf-mobile-search {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: none;
+  align-items: center;
+  height: 54px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg-elevated);
+  box-shadow: 0 16px 30px -24px rgba(0, 0, 0, 0.4);
+}
+
+.sf-mobile-search .sf-search {
+  flex: 1;
+}
+
+.sf-mobile-search .sf-search-icon {
+  display: none;
+}
+
+.sf-mobile-search .sf-search-input {
+  font-size: 13px;
+}
+
+.sf-mobile-search-submit {
+  flex: none;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--ui-text-primary);
+  color: var(--ui-bg-elevated);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .sf-link {
@@ -810,13 +1005,15 @@ onUnmounted(() => {
   color: color-mix(in srgb, var(--sf-ink) 78%, transparent);
   cursor: pointer;
   text-decoration: none;
-  transition: background 160ms ease, color 160ms ease;
+  transition: background 160ms ease, box-shadow 160ms ease, color 160ms ease, transform 160ms ease;
 }
 
 .sf-icon-button:hover,
 .sf-icon-button.is-open {
   background: color-mix(in srgb, var(--sf-ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sf-ink) 5%, transparent);
   color: var(--sf-ink);
+  transform: translateY(-1px);
 }
 
 .sf-icon-button svg {
@@ -1214,6 +1411,20 @@ onUnmounted(() => {
   }
 }
 
+@media (max-width: 980px) {
+  .sf-search {
+    display: none;
+  }
+
+  .sf-icon-button.sf-search-trigger {
+    display: grid;
+  }
+
+  .sf-mobile-search {
+    display: flex;
+  }
+}
+
 @media (max-width: 833px) {
   .storefront-header {
     --sf-header-height: 48px;
@@ -1248,6 +1459,10 @@ onUnmounted(() => {
 
   .sf-account-popover {
     right: 14px;
+  }
+
+  .sf-mobile-search {
+    height: 56px;
   }
 }
 

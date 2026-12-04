@@ -147,8 +147,8 @@ onUnmounted(() => {
   background:
     radial-gradient(640px 90px at 64% 120%, rgba(255, 92, 48, 0.58), transparent 72%),
     radial-gradient(900px 110px at 82% 115%, rgba(255, 171, 92, 0.25), transparent 70%),
-    radial-gradient(900px 130px at 76% -40%, rgba(45, 103, 255, 0.42), transparent 72%),
-    linear-gradient(90deg, #08090c 0%, #0a0b0f 55%, #07101d 78%, #08090c 100%);
+    radial-gradient(900px 130px at 76% -40%, rgba(226, 56, 47, 0.34), transparent 72%),
+    linear-gradient(90deg, #08090c 0%, #0a0b0f 55%, #150b0b 78%, #08090c 100%);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 

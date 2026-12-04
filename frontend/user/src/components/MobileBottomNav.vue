@@ -1,28 +1,31 @@
 <template>
-  <nav class="mobile-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/90 backdrop-blur-xl border-t theme-safe-bottom">
+  <nav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.06] bg-card/92 shadow-[0_-12px_32px_-26px_rgba(0,0,0,0.45)] backdrop-blur-xl theme-safe-bottom dark:border-white/10 lg:hidden">
     <div class="flex items-stretch h-14">
       <router-link
         v-for="item in navItems"
         :key="item.path"
         :to="item.path"
-        class="flex-1 flex flex-col items-center justify-center gap-0.5 text-xs transition-colors min-h-[44px]"
-        :class="isActive(item.path) ? 'text-primary font-semibold' : 'text-muted-foreground'"
+        class="group relative flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 transition-colors"
+        :class="isActive(item.path) ? 'text-[#df3328] dark:text-[#ff8981]' : 'text-muted-foreground'"
       >
-        <!-- Home -->
-        <Home v-if="item.icon === 'home'" class="w-5 h-5" />
-        <!-- Products -->
-        <LayoutGrid v-else-if="item.icon === 'products'" class="w-5 h-5" />
-        <!-- Cart -->
-        <div v-else-if="item.icon === 'cart'" class="relative">
-          <ShoppingCart class="w-5 h-5" />
-          <span v-if="cartCount > 0"
-            class="absolute -top-1.5 -right-2.5 bg-primary text-primary-foreground font-bold text-[10px] min-w-[16px] h-4 flex items-center justify-center rounded-full px-1">
-            {{ cartCount > 99 ? '99+' : cartCount }}
-          </span>
-        </div>
-        <!-- Me -->
-        <User v-else-if="item.icon === 'me'" class="w-5 h-5" />
-        <span>{{ t(item.label) }}</span>
+        <span
+          class="grid h-7 w-7 place-items-center rounded-full transition duration-200"
+          :class="isActive(item.path)
+            ? 'bg-[#fff0ed] shadow-[0_6px_14px_-10px_rgba(223,51,40,0.65)] ring-1 ring-[#df3328]/10 dark:bg-[#3b1c1a] dark:ring-[#ff8981]/15'
+            : 'group-hover:bg-secondary/70'"
+        >
+          <House v-if="item.icon === 'home'" class="h-[18px] w-[18px]" :stroke-width="1.8" />
+          <Grid2X2 v-else-if="item.icon === 'products'" class="h-[18px] w-[18px]" :stroke-width="1.8" />
+          <div v-else-if="item.icon === 'cart'" class="relative">
+            <ShoppingBag class="h-[18px] w-[18px]" :stroke-width="1.8" />
+            <span v-if="cartCount > 0"
+              class="absolute -right-2.5 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#df3328] px-1 text-[9px] font-bold text-white ring-2 ring-card dark:bg-[#ff5a4f] dark:ring-[#1c1c1e]">
+              {{ cartCount > 99 ? '99+' : cartCount }}
+            </span>
+          </div>
+          <CircleUserRound v-else-if="item.icon === 'me'" class="h-[18px] w-[18px]" :stroke-width="1.8" />
+        </span>
+        <span class="text-[10px] leading-none" :class="isActive(item.path) ? 'font-bold' : 'font-medium'">{{ t(item.label) }}</span>
       </router-link>
     </div>
   </nav>
@@ -32,7 +35,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Home, LayoutGrid, ShoppingCart, User } from 'lucide-vue-next'
+import { CircleUserRound, Grid2X2, House, ShoppingBag } from 'lucide-vue-next'
 import { useCartStore } from '../stores/cart'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useAppStore } from '../stores/app'

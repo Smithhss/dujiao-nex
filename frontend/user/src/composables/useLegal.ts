@@ -2,6 +2,47 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { usePageSeo } from './usePageSeo'
+import { getDefaultLegal, type LegalSection } from '../data/defaultLegal'
+
+type ConfiguredLegal = {
+  html: string
+  sections: LegalSection[]
+}
+
+const normalizeHeadingId = (value: string, index: number) => {
+  const slug = value
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || `section-${index + 1}`
+}
+
+const prepareConfiguredLegal = (html: string): ConfiguredLegal => {
+  if (typeof DOMParser === 'undefined') {
+    return { html, sections: [] }
+  }
+
+  const document = new DOMParser().parseFromString(`<article>${html}</article>`, 'text/html')
+  const root = document.querySelector('article')
+  if (!root) return { html, sections: [] }
+
+  const usedIds = new Map<string, number>()
+  const sections = Array.from(root.querySelectorAll<HTMLHeadingElement>('h1, h2, h3')).map((heading, index) => {
+    const title = heading.textContent?.trim() || ''
+    const baseId = normalizeHeadingId(title, index)
+    const seen = usedIds.get(baseId) || 0
+    usedIds.set(baseId, seen + 1)
+    const id = seen === 0 ? baseId : `${baseId}-${seen + 1}`
+    heading.id = id
+    return { id, title, paragraphs: [] }
+  })
+
+  return {
+    html: root.innerHTML,
+    sections: sections.filter((section) => section.title),
+  }
+}
 
 /**
  * 条款/隐私页共享逻辑（classic + vault 双模板共用）。
@@ -24,7 +65,7 @@ export function useLegal(type: () => 'terms' | 'privacy') {
     return type() === 'terms' ? t('footer.terms') : t('footer.privacy')
   })
 
-  const content = computed(() => {
+  const configuredContent = computed(() => {
     const config = appStore.config
     if (!config?.legal) return ''
 
@@ -32,16 +73,35 @@ export function useLegal(type: () => 'terms' | 'privacy') {
     const lang = locale.value
 
     if (type() === 'terms' && legal.terms) {
-      return legal.terms[lang] || ''
+      return String(legal.terms[lang] || '').trim()
     } else if (type() === 'privacy' && legal.privacy) {
-      return legal.privacy[lang] || ''
+      return String(legal.privacy[lang] || '').trim()
     }
     return ''
   })
+
+  const fallbackDocument = computed(() => getDefaultLegal(type(), locale.value))
+  const configuredDocument = computed<ConfiguredLegal | null>(() => {
+    if (!configuredContent.value) return null
+    return prepareConfiguredLegal(configuredContent.value)
+  })
+  const configured = computed(() => Boolean(configuredDocument.value))
+  const content = computed(() => configuredDocument.value?.html || '')
+  const sections = computed(() => configuredDocument.value?.sections.length
+    ? configuredDocument.value.sections
+    : configuredDocument.value
+      ? []
+      : fallbackDocument.value.sections)
+  const summary = computed(() => fallbackDocument.value.summary)
+  const updated = computed(() => fallbackDocument.value.updated)
 
   return {
     loading,
     title,
     content,
+    sections,
+    summary,
+    updated,
+    configured,
   }
 }
