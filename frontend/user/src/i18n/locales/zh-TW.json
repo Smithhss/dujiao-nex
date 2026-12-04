@@ -281,6 +281,27 @@
     "selectLanguage": "選擇語言",
     "more": "更多"
   },
+  "storefrontHeader": {
+    "menu": "主導覽",
+    "allProducts": "全部商品",
+    "help": "說明",
+    "search": "搜尋",
+    "account": "帳戶",
+    "shopCategory": "選購 {name}",
+    "categoryNote": "依分類瀏覽在售商品，結帳後自動交付。",
+    "popularProducts": "熱門商品",
+    "noProducts": "此分類暫無在售商品",
+    "viewCategory": "查看全部 {name}",
+    "services": "服務與說明",
+    "serviceNote": "訂單、交付與售後問題都可以在這裡找到入口。",
+    "preferences": "語言與外觀",
+    "categories": "商品分類",
+    "accountAndPreferences": "帳戶與偏好",
+    "openMenu": "開啟選單",
+    "closeMenu": "關閉選單",
+    "lightAppearance": "淺色外觀",
+    "darkAppearance": "深色外觀"
+  },
   "toast": {
     "addedToCart": "已加入購物車"
   },

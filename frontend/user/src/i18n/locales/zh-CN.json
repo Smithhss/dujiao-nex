@@ -234,6 +234,27 @@
     "selectLanguage": "选择语言",
     "more": "更多"
   },
+  "storefrontHeader": {
+    "menu": "主导航",
+    "allProducts": "全部商品",
+    "help": "帮助",
+    "search": "搜索",
+    "account": "账户",
+    "shopCategory": "选购 {name}",
+    "categoryNote": "按分类浏览在售商品，结算后自动交付。",
+    "popularProducts": "热门商品",
+    "noProducts": "该分类暂无在售商品",
+    "viewCategory": "查看全部 {name}",
+    "services": "服务与帮助",
+    "serviceNote": "订单、交付与售后问题都可以在这里找到入口。",
+    "preferences": "语言与外观",
+    "categories": "商品分类",
+    "accountAndPreferences": "账户与偏好",
+    "openMenu": "打开菜单",
+    "closeMenu": "关闭菜单",
+    "lightAppearance": "浅色外观",
+    "darkAppearance": "深色外观"
+  },
   "toast": {
     "addedToCart": "已加入购物车"
   },

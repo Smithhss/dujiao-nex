@@ -281,6 +281,27 @@
     "selectLanguage": "Select Language",
     "more": "More"
   },
+  "storefrontHeader": {
+    "menu": "Main navigation",
+    "allProducts": "All Products",
+    "help": "Help",
+    "search": "Search",
+    "account": "Account",
+    "shopCategory": "Shop {name}",
+    "categoryNote": "Browse available products by category and receive delivery after checkout.",
+    "popularProducts": "Popular Products",
+    "noProducts": "No products are currently available in this category",
+    "viewCategory": "View all {name}",
+    "services": "Services and Help",
+    "serviceNote": "Find order, delivery, and after-sales support here.",
+    "preferences": "Language and Appearance",
+    "categories": "Product Categories",
+    "accountAndPreferences": "Account and Preferences",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "lightAppearance": "Light Appearance",
+    "darkAppearance": "Dark Appearance"
+  },
   "toast": {
     "addedToCart": "Added to cart"
   },

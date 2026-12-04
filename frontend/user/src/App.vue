@@ -19,8 +19,8 @@
         :announcement="promoBarAnnouncement"
         @update:visible="promoBarVisible = $event"
       />
-      <div v-if="!isResellerConsole && promoBarHeight > 0" class="h-[60px]" aria-hidden="true"></div>
-      <Navbar v-if="!isResellerConsole" :top-offset="promoBarHeight" />
+      <div v-if="!isResellerConsole && promoBarHeight > 0" class="h-[36px]" aria-hidden="true"></div>
+      <StorefrontHeader v-if="!isResellerConsole" :top-offset="promoBarHeight" />
       <main class="flex-1" :class="isResellerConsole ? '' : 'pb-14 lg:pb-0'">
         <ErrorBoundary>
           <RouterView v-slot="{ Component }">
@@ -46,7 +46,7 @@ import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppStore } from './stores/app'
 import { getActiveTemplate } from './templates/registry'
-import Navbar from './components/Navbar.vue'
+import StorefrontHeader from './components/storefront/StorefrontHeader.vue'
 import PromoBar from './components/PromoBar.vue'
 import Footer from './components/Footer.vue'
 import Loading from './components/Loading.vue'
@@ -74,7 +74,7 @@ const promoBarAnnouncement = computed<HomeAnnouncement | null>(() => {
   }
   return announcement
 })
-const promoBarHeight = computed(() => (promoBarAnnouncement.value && promoBarVisible.value ? 60 : 0))
+const promoBarHeight = computed(() => (promoBarAnnouncement.value && promoBarVisible.value ? 36 : 0))
 </script>
 
 <style>

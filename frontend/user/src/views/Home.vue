@@ -260,37 +260,39 @@
       </div>
     </section>
 
-    <section id="featured" class="relative z-10 pb-14" :class="showHeroSection ? 'pt-14' : 'pt-32 md:pt-36'">
-      <div class="container mx-auto px-4">
-        <div class="mb-8 flex items-end justify-between gap-4">
-          <div>
-            <h2 class="theme-section-heading text-3xl md:text-4xl">{{ t('home.featured.title') }}</h2>
-            <p class="mt-2 text-sm text-muted-foreground">{{ t('home.featured.description') }}</p>
-          </div>
-          <router-link
-                v-if="!hasHeroLink"
-                to="/products"
-            class="text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {{ t('home.featured.viewAll') }}
-          </router-link>
-        </div>
-
-        <div v-if="products.length > 0" class="grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          <ProductCard
-            v-for="(product, idx) in products"
+    <section id="featured" class="relative z-10 pb-2" :class="showHeroSection ? 'pt-10' : 'pt-24 md:pt-28'">
+      <div v-if="products.length > 0" class="px-1.5">
+        <StorefrontProductTile
+          v-if="featuredProduct"
+          :product="featuredProduct"
+          variant="hero"
+          :index="0"
+          @quick-buy="openQuickBuy"
+        />
+        <div v-if="promoProducts.length > 0" class="mt-2 grid gap-2 md:grid-cols-2">
+          <StorefrontProductTile
+            v-for="(product, idx) in promoProducts"
             :key="product.id"
             :product="product"
             :index="idx"
-            :animation-step="60"
-            @click="goToProduct"
+            variant="promo"
             @quick-buy="openQuickBuy"
           />
         </div>
-        <div v-else class="rounded-2xl border border-dashed py-16 text-center text-muted-foreground theme-slide-up">
-          <PackageOpen class="mx-auto h-16 w-16 mb-4 text-muted-foreground opacity-50" :stroke-width="1.5" />
-          {{ t('home.featured.empty') }}
+        <div class="flex justify-end px-3 py-5 sm:px-4">
+          <router-link
+            v-if="!hasHeroLink"
+            to="/products"
+            class="group inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors hover:text-primary-hover"
+          >
+            {{ t('home.featured.viewAll') }}
+            <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </router-link>
         </div>
+      </div>
+      <div v-else class="mx-1.5 border border-dashed py-16 text-center text-muted-foreground theme-slide-up">
+        <PackageOpen class="mx-auto mb-4 h-16 w-16 text-muted-foreground opacity-50" :stroke-width="1.5" />
+        {{ t('home.featured.empty') }}
       </div>
     </section>
 
@@ -360,7 +362,7 @@ import { useProductList } from '../composables/useProductList'
 import { useProductListGroups } from '../composables/useProductListGroups'
 import { usePageSeo } from '../composables/usePageSeo'
 import { useAppStore } from '../stores/app'
-import ProductCard from '../components/ProductCard.vue'
+import StorefrontProductTile from '../components/StorefrontProductTile.vue'
 import ProductListItem from '../components/ProductListItem.vue'
 import ProductQuickBuy from '../components/ProductQuickBuy.vue'
 import CategorySidebar from '../components/CategorySidebar.vue'
@@ -388,6 +390,8 @@ const products = ref<any[]>([])
 const posts = ref<any[]>([])
 const quickBuyProduct = ref<any>(null)
 const quickBuyVisible = ref(false)
+const featuredProduct = computed(() => products.value[0] ?? null)
+const promoProducts = computed(() => products.value.slice(1, 7))
 
 const { shouldShow } = useAnnouncement()
 const activeAnnouncement = ref<HomeAnnouncement | null>(null)
@@ -532,4 +536,5 @@ onUnmounted(() => {
 .banner-fade-leave-to {
   opacity: 0;
 }
+
 </style>

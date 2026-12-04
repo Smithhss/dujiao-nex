@@ -1,7 +1,7 @@
 <template>
   <aside
     v-if="visible"
-    class="promo-bar fixed inset-x-0 top-0 z-[45] h-[60px] overflow-hidden text-white"
+    class="promo-bar fixed inset-x-0 top-0 z-[55] h-[36px] overflow-hidden text-white"
     role="link"
     tabindex="0"
     :aria-label="text || t('promoBar.cta')"
@@ -9,7 +9,7 @@
     @keydown.enter.prevent="go"
   >
     <div class="relative flex h-full min-w-0 items-center justify-center gap-2 px-3 pr-12 sm:gap-5 sm:px-12">
-      <div v-if="hasCountdown" class="flex h-8 shrink-0 items-center gap-[3px] tabular-nums" aria-hidden="true">
+      <div v-if="hasCountdown" class="flex h-5 shrink-0 items-center gap-[2px] tabular-nums" aria-hidden="true">
         <template v-for="(unit, index) in units" :key="index">
           <span class="promo-digit">{{ unit }}</span>
           <span v-if="index < units.length - 1" class="promo-colon">:</span>
@@ -17,7 +17,7 @@
       </div>
 
       <span
-        class="min-w-0 truncate text-[13px] font-semibold leading-[22px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)] sm:text-[15px]"
+        class="min-w-0 truncate text-[11px] font-semibold leading-[18px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)] sm:text-[12px]"
         :class="hasCountdown ? 'hidden sm:block' : 'block'"
       >
         {{ text }}
@@ -28,7 +28,7 @@
 
     <button
       type="button"
-      class="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg bg-transparent p-2 text-white transition-colors hover:bg-white/10 sm:right-4"
+      class="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-transparent p-1 text-white/90 transition-colors hover:bg-white/10 hover:text-white sm:right-4"
       :aria-label="t('announcement.close')"
       @click.stop="close"
     >
@@ -163,45 +163,45 @@ onUnmounted(() => {
 
 .promo-digit {
   display: flex;
-  height: 32px;
-  min-width: 32px;
+  height: 20px;
+  min-width: 20px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 5px;
   background: rgba(255, 255, 255, 0.75);
-  padding: 0 4px;
+  padding: 0 3px;
   color: #04202f;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 15px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 10px;
 }
 
 .promo-colon {
   display: flex;
-  width: 8px;
+  width: 5px;
   height: 100%;
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-size: 16px;
+  font-size: 11px;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 11px;
   opacity: 0.4;
 }
 
 .promo-cta {
   display: inline-flex;
-  height: 32px;
+  height: 22px;
   flex-shrink: 0;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #fff;
-  padding: 7px 10px;
+  padding: 3px 7px;
   color: #000;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 18px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
   white-space: nowrap;
 }
 </style>
