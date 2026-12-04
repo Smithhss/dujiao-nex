@@ -11,7 +11,7 @@
       v-if="visible"
       class="theme-safe-bottom fixed bottom-0 left-0 right-0 z-40 border-t bg-card/95 shadow-[var(--shadow)] backdrop-blur-xl lg:hidden"
     >
-      <div class="flex items-center gap-3 px-4 py-3">
+      <div class="flex items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
         <!-- 价格 -->
         <div class="min-w-0 flex-1">
           <span v-if="showMemberPrice" class="block truncate text-xl font-extrabold tabular-nums text-[color:var(--gold-strong)]">{{ memberPriceDisplay }}</span>
@@ -23,10 +23,10 @@
         <!-- 操作 -->
         <Button v-if="requiresLogin" size="lg" class="flex-none rounded-full font-bold" @click="$emit('goLogin')">{{ t('productDetail.loginToBuy') }}</Button>
         <template v-else>
-          <Button variant="outline" size="lg" class="flex-none rounded-full font-bold" :disabled="!canPurchase" @click="$emit('addToCart')">
+          <Button variant="outline" size="lg" class="flex-none whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-4 sm:text-sm" :disabled="!canPurchase" @click="$emit('addToCart')">
             <ShoppingCart /> {{ t('productDetail.addToCart') }}
           </Button>
-          <Button size="lg" class="flex-none rounded-full font-bold" :disabled="!canPurchase" @click="$emit('buyNow')">
+          <Button size="lg" class="flex-none whitespace-nowrap rounded-full px-3 text-[13px] font-bold sm:px-4 sm:text-sm" :disabled="!canPurchase" @click="$emit('buyNow')">
             <Zap /> {{ t('productDetail.buyNow') }}
           </Button>
         </template>
