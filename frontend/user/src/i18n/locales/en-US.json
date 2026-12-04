@@ -257,6 +257,9 @@
     "dismissToday": "Don't show today",
     "dismissForever": "Don't show again"
   },
+  "promoBar": {
+    "cta": "Limited offer"
+  },
   "about": {
     "title": "About Us",
     "subtitle": "Learn about Dujiao-Next",

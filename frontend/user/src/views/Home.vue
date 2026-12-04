@@ -501,7 +501,7 @@ const loadLatestPosts = async () => {
 // ==================== Lifecycle ====================
 const showAnnouncementIfNeeded = () => {
   const announcement = appStore.config?.announcement as HomeAnnouncement | undefined
-  if (announcement && shouldShow(announcement)) {
+  if (announcement && announcement.display_mode !== 'bar' && shouldShow(announcement)) {
     activeAnnouncement.value = announcement
     announcementVisible.value = true
   }

@@ -257,6 +257,9 @@
     "dismissToday": "今日不再提示",
     "dismissForever": "不再提示"
   },
+  "promoBar": {
+    "cta": "限時搶購"
+  },
   "about": {
     "title": "關於我們",
     "subtitle": "了解Dujiao-Next",

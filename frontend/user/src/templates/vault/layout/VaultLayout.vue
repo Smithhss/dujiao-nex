@@ -1,7 +1,15 @@
 <template>
   <div class="vault-scope">
+    <PromoBar
+      v-if="promoBarAnnouncement"
+      :key="promoBarAnnouncement.version"
+      :announcement="promoBarAnnouncement"
+      @update:visible="promoBarVisible = $event"
+    />
+    <div v-if="promoBarHeight > 0" class="h-[60px]" aria-hidden="true"></div>
+
     <!-- 顶栏 -->
-    <header class="sticky top-0 z-50 border-b bg-[color:var(--bg)]">
+    <header class="sticky z-50 border-b bg-[color:var(--bg)]" :style="{ top: `${promoBarHeight}px` }">
       <div class="mx-auto flex h-[70px] w-full max-w-[1180px] items-center gap-3 px-4 sm:gap-5 sm:px-6">
         <RouterLink class="inline-flex min-w-0 items-center gap-2.5 text-[19px] font-extrabold tracking-[-0.02em] text-foreground" to="/" :title="brandName">
           <img v-if="brandLogo" :src="brandLogo" :alt="brandName" class="h-8 max-w-[120px] object-contain sm:max-w-[160px]" />
@@ -149,6 +157,8 @@ import { useNavConfig, type NavItem } from '../../../composables/useNavConfig'
 import { useTheme } from '../../../utils/theme'
 import { getImageUrl } from '../../../utils/image'
 import { getLocalizedText } from '../../../utils/resellerSiteConfig'
+import PromoBar from '../../../components/PromoBar.vue'
+import type { HomeAnnouncement } from '../../../composables/useAnnouncement'
 // 本地自托管字体（替代 Google Fonts CDN），仅 vault 模板加载
 import '@fontsource/rubik/latin-400.css'
 import '@fontsource/rubik/latin-500.css'
@@ -166,6 +176,15 @@ const appStore = useAppStore()
 const cartStore = useCartStore()
 const userAuthStore = useUserAuthStore()
 const { theme, toggleTheme } = useTheme()
+const promoBarVisible = ref(false)
+const promoBarAnnouncement = computed<HomeAnnouncement | null>(() => {
+  const announcement = appStore.config?.announcement as HomeAnnouncement | undefined
+  if (!announcement || (announcement.display_mode !== 'bar' && announcement.display_mode !== 'both')) {
+    return null
+  }
+  return announcement
+})
+const promoBarHeight = computed(() => (promoBarAnnouncement.value && promoBarVisible.value ? 60 : 0))
 
 const langOpen = ref(false)
 const moreOpen = ref(false)

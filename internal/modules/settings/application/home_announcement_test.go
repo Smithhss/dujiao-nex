@@ -54,3 +54,48 @@ func TestHomeAnnouncementActiveOK(t *testing.T) {
 		t.Fatalf("expected 8-char version, got %q", version)
 	}
 }
+
+func TestHomeAnnouncementBarOnlyUsesTitle(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	repo.store[constants.SettingKeyHomeAnnouncement] = jsonmap.JSON{
+		"enabled":      true,
+		"display_mode": "bar",
+		"title":        map[string]interface{}{"zh-CN": "限时活动"},
+		"content":      map[string]interface{}{"zh-CN": ""},
+		"link":         "/products",
+		"end_at":       "2026-12-31T23:59:59+08:00",
+	}
+	result, ok := svc.GetActiveHomeAnnouncement()
+	if !ok {
+		t.Fatalf("expected title-only top bar announcement to be active")
+	}
+	if result["display_mode"] != "bar" {
+		t.Fatalf("expected display_mode bar, got %v", result["display_mode"])
+	}
+	if result["link"] != "/products" {
+		t.Fatalf("expected link /products, got %v", result["link"])
+	}
+	if result["end_at"] != "2026-12-31T23:59:59+08:00" {
+		t.Fatalf("expected end_at in public payload, got %v", result["end_at"])
+	}
+}
+
+func TestHomeAnnouncementBothRequiresTitleAndContent(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+	repo.store[constants.SettingKeyHomeAnnouncement] = jsonmap.JSON{
+		"enabled":      true,
+		"display_mode": "both",
+		"title":        map[string]interface{}{"zh-CN": "限时活动"},
+		"content":      map[string]interface{}{"zh-CN": ""},
+	}
+	if _, ok := svc.GetActiveHomeAnnouncement(); ok {
+		t.Fatalf("expected both mode without content to be inactive")
+	}
+
+	repo.store[constants.SettingKeyHomeAnnouncement]["content"] = map[string]interface{}{"zh-CN": "<p>活动正文</p>"}
+	if _, ok := svc.GetActiveHomeAnnouncement(); !ok {
+		t.Fatalf("expected both mode with title and content to be active")
+	}
+}

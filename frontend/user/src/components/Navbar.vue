@@ -1,8 +1,8 @@
 <template>
   <nav
-    class="fixed top-0 left-0 right-0 z-50 bg-card/80 border-b backdrop-blur-md transition-all"
+    class="fixed left-0 right-0 z-50 bg-card/80 border-b backdrop-blur-md transition-[padding,box-shadow]"
     :class="scrolled ? 'py-2 shadow-lg' : 'py-4'"
-    :style="{ transitionDuration: 'var(--ui-duration-normal)' }">
+    :style="navStyle">
     <div class="container mx-auto px-4 flex items-center justify-between gap-4">
       <!-- Logo -->
       <router-link to="/" class="theme-wordmark group relative gap-3" :title="brandSiteName">
@@ -219,6 +219,12 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
+const props = withDefaults(defineProps<{
+  topOffset?: number
+}>(), {
+  topOffset: 0,
+})
+
 const { t } = useI18n()
 const appStore = useAppStore()
 const cartStore = useCartStore()
@@ -232,6 +238,10 @@ const scrolled = ref(false)
 const cartBounce = ref(false)
 
 const menuItems = primaryNavItems
+const navStyle = computed(() => ({
+  top: `${props.topOffset}px`,
+  transitionDuration: 'var(--ui-duration-normal)',
+}))
 
 // Mobile drawer only shows items NOT in the bottom nav (Home, Products, Cart, Me are in bottom nav)
 const mobileDrawerItems = secondaryNavItems

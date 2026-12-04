@@ -71,3 +71,17 @@ func TestHomeAnnouncementSchedule(t *testing.T) {
 		t.Fatalf("expected active within window")
 	}
 }
+
+func TestHomeAnnouncementRejectsUnsafeLink(t *testing.T) {
+	for _, link := range []string{"javascript:alert(1)", "//evil.example/path", "https://"} {
+		result := normalizeHomeAnnouncement(map[string]interface{}{
+			"enabled":      true,
+			"display_mode": "bar",
+			"title":        map[string]interface{}{"zh-CN": "活动"},
+			"link":         link,
+		})
+		if result["link"] != "" {
+			t.Fatalf("expected unsafe link %q to be dropped, got %v", link, result["link"])
+		}
+	}
+}
