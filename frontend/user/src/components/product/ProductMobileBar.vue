@@ -7,35 +7,35 @@
     leave-from-class="translate-y-0 opacity-100"
     leave-to-class="translate-y-full opacity-0">
     <div v-if="visible"
-      class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/95 backdrop-blur-xl border-t shadow-2xl theme-safe-bottom">
+      class="product-mobile-bar lg:hidden fixed left-0 right-0 z-50 border-t border-black/[0.06] bg-card/95 shadow-2xl backdrop-blur-xl dark:border-white/10">
       <div class="flex items-center gap-3 px-4 py-3">
         <!-- Price -->
         <div class="flex-1 min-w-0">
-          <span v-if="showMemberPrice" class="theme-price-sm text-amber-600 dark:text-amber-300 truncate block">
+          <span v-if="showMemberPrice" class="theme-price-sm block truncate text-amber-600 dark:text-amber-300">
             {{ memberPriceDisplay }}
           </span>
-          <span v-else-if="showSkuPromotionPrice" class="theme-price-sm text-rose-600 dark:text-rose-300 truncate block">
+          <span v-else-if="showSkuPromotionPrice" class="theme-price-sm block truncate text-[#df3328] dark:text-[#ff8981]">
             {{ skuPromotionPriceDisplay }}
           </span>
-          <span v-else-if="showSkuPrice" class="theme-price-sm text-primary truncate block">
+          <span v-else-if="showSkuPrice" class="theme-price-sm block truncate text-[#df3328] dark:text-[#ff8981]">
             {{ skuPriceDisplay }}
           </span>
-          <span v-else-if="showProductPromotionPrice" class="theme-price-sm text-rose-600 dark:text-rose-300 truncate block">
+          <span v-else-if="showProductPromotionPrice" class="theme-price-sm block truncate text-[#df3328] dark:text-[#ff8981]">
             {{ productPromotionPriceDisplay }}
           </span>
-          <span v-else class="theme-price-sm text-primary truncate block">
+          <span v-else class="theme-price-sm block truncate text-[#df3328] dark:text-[#ff8981]">
             {{ productPriceDisplay }}
           </span>
         </div>
         <!-- Actions -->
-        <Button v-if="requiresLogin" size="lg" class="rounded-xl font-bold" @click="$emit('goLogin')">
+        <Button v-if="requiresLogin" size="lg" class="rounded-[9px] bg-[#1a1a1a] font-bold text-white hover:bg-[#333] dark:bg-white dark:text-[#111]" @click="$emit('goLogin')">
           {{ t('productDetail.loginToBuy') }}
         </Button>
         <template v-else>
-          <Button variant="secondary" size="lg" class="rounded-xl font-bold" :disabled="!canPurchase" @click="$emit('addToCart')">
+          <Button variant="outline" size="lg" class="rounded-[9px] border-black/15 font-bold dark:border-white/20" :disabled="!canPurchase" @click="$emit('addToCart')">
             {{ t('productDetail.addToCart') }}
           </Button>
-          <Button size="lg" class="rounded-xl font-bold" :disabled="!canPurchase" @click="$emit('buyNow')">
+          <Button size="lg" class="rounded-[9px] bg-[#1a1a1a] font-bold text-white hover:bg-[#333] dark:bg-white dark:text-[#111]" :disabled="!canPurchase" @click="$emit('buyNow')">
             {{ t('productDetail.buyNow') }}
           </Button>
         </template>
@@ -71,3 +71,9 @@ defineEmits<{
   goLogin: []
 }>()
 </script>
+
+<style scoped>
+.product-mobile-bar {
+  bottom: calc(57px + env(safe-area-inset-bottom, 0px));
+}
+</style>

@@ -27,6 +27,20 @@
       "networkError": "網路連線失敗"
     }
   },
+  "legal": {
+    "eyebrow": "LEGAL & POLICIES",
+    "backHome": "返回首頁",
+    "toc": "本頁目錄",
+    "updated": "最近更新",
+    "termsBadge": "數位商品服務條款",
+    "privacyBadge": "個人資訊保護說明",
+    "standardLabel": "站點標準條款",
+    "configuredLabel": "站點自訂條款",
+    "configuredNote": "以下內容由站點管理員發布",
+    "helpTitle": "仍需協助？",
+    "helpBody": "訂單、交付或條款相關問題，可以透過站點客服渠道聯絡我們。",
+    "helpAction": "聯絡我們"
+  },
   "errorBoundary": {
     "retry": "重試",
     "defaultMessage": "頁面載入出錯，請重試"
@@ -98,7 +112,12 @@
   "footer": {
     "description": "專業的線上工作室，為您提供優質的產品和服務。",
     "quickLinks": "快速連結",
+    "shop": "選購及了解",
+    "account": "帳戶",
+    "support": "支援與服務",
     "contact": "聯絡我們",
+    "legal": "法律",
+    "navigation": "網站目錄",
     "rights": "保留所有權利",
     "terms": "服務條款",
     "privacy": "隱私政策"
@@ -137,6 +156,44 @@
     "latest": {
       "title": "最新動態",
       "description": "隨時掌握我們的最新消息和公告"
+    },
+    "trending": {
+      "title": "正在熱賣",
+      "description": "熱門商品，自動交付，即買即用",
+      "viewAll": "查看全部"
+    },
+    "categories": {
+      "kicker": "商品市場",
+      "title": "按分類選購",
+      "description": "涵蓋 AI 帳號、會員儲值與數位服務",
+      "viewAll": "查看全部商品",
+      "count": "{count} 項商品",
+      "comingSoon": "即將上新",
+      "from": "{price} 起"
+    },
+    "about": {
+      "kicker": "關於我們",
+      "title": "為出海與數位業務提供穩定資源",
+      "description": "我們專注於提供可驗證、可交付的數位商品與帳號服務，幫助個人與團隊降低採購與營運成本。",
+      "learnMore": "瞭解更多",
+      "features": {
+        "auto": {
+          "title": "極速自動出貨",
+          "description": "付款成功後系統自動交付，減少等待。"
+        },
+        "safe": {
+          "title": "安全交易保障",
+          "description": "訂單與憑證僅本人可見，全程加密傳輸。"
+        },
+        "support": {
+          "title": "7x24 客服支援",
+          "description": "售前諮詢與售後問題均可隨時聯繫。"
+        },
+        "pricing": {
+          "title": "透明價格體系",
+          "description": "明碼標價，活動與批發優惠清晰可見。"
+        }
+      }
     }
   },
   "products": {
@@ -185,7 +242,10 @@
     "promotionBadge": "有活動",
     "searchBoxPlaceholder": "搜尋商品名稱或關鍵詞...",
     "viewDetails": "查看詳情",
-    "quickBuy": "購買"
+    "quickBuy": "購買",
+    "marketKicker": "商品市場",
+    "marketTitle": "全部商品",
+    "marketSubtitle": "瀏覽在售商品，支援搜尋、分類篩選與快捷購買。"
   },
   "productDetail": {
     "description": "商品描述",
@@ -257,6 +317,9 @@
     "dismissToday": "今日不再提示",
     "dismissForever": "不再提示"
   },
+  "promoBar": {
+    "cta": "限時搶購"
+  },
   "about": {
     "title": "關於我們",
     "subtitle": "了解Dujiao-Next",
@@ -277,6 +340,27 @@
     "logout": "退出",
     "selectLanguage": "選擇語言",
     "more": "更多"
+  },
+  "storefrontHeader": {
+    "menu": "主導覽",
+    "allProducts": "全部商品",
+    "help": "說明",
+    "search": "搜尋",
+    "account": "帳戶",
+    "shopCategory": "選購 {name}",
+    "categoryNote": "依分類瀏覽在售商品，結帳後自動交付。",
+    "popularProducts": "熱門商品",
+    "noProducts": "此分類暫無在售商品",
+    "viewCategory": "查看全部 {name}",
+    "services": "服務與說明",
+    "serviceNote": "訂單、交付與售後問題都可以在這裡找到入口。",
+    "preferences": "語言與外觀",
+    "categories": "商品分類",
+    "accountAndPreferences": "帳戶與偏好",
+    "openMenu": "開啟選單",
+    "closeMenu": "關閉選單",
+    "lightAppearance": "淺色外觀",
+    "darkAppearance": "深色外觀"
   },
   "toast": {
     "addedToCart": "已加入購物車"

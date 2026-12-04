@@ -78,7 +78,7 @@
 }
 
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
@@ -117,7 +117,7 @@
   --ui-shadow-card: 0 24px 52px -32px rgba(0, 0, 0, 0.35);
   --ui-leading-display: 1.1;
   --ui-leading-title: 1.2;
-  --ui-leading-body: 1.62;
+  --ui-leading-body: 1.47;
 
   /* Warm accent colors */
   --ui-accent-warm: #d97706;

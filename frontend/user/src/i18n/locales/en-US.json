@@ -27,6 +27,20 @@
       "networkError": "Network connection failed"
     }
   },
+  "legal": {
+    "eyebrow": "LEGAL & POLICIES",
+    "backHome": "Back to home",
+    "toc": "On this page",
+    "updated": "Updated",
+    "termsBadge": "Digital goods terms",
+    "privacyBadge": "Privacy notice",
+    "standardLabel": "Standard site terms",
+    "configuredLabel": "Site terms",
+    "configuredNote": "Published by the site administrator",
+    "helpTitle": "Still need help?",
+    "helpBody": "Contact us through the site support channel for order, delivery, or policy questions.",
+    "helpAction": "Contact us"
+  },
   "errorBoundary": {
     "retry": "Retry",
     "defaultMessage": "Something went wrong. Please try again."
@@ -98,7 +112,12 @@
   "footer": {
     "description": "Professional online studio providing quality products and services.",
     "quickLinks": "Quick Links",
+    "shop": "Shop and Learn",
+    "account": "Account",
+    "support": "Support",
     "contact": "Contact Us",
+    "legal": "Legal",
+    "navigation": "Site directory",
     "rights": "All rights reserved",
     "terms": "Terms of Service",
     "privacy": "Privacy Policy"
@@ -137,6 +156,44 @@
     "latest": {
       "title": "Latest Updates",
       "description": "Stay updated with our latest news and announcements"
+    },
+    "trending": {
+      "title": "Trending Now",
+      "description": "Popular products with instant automatic delivery",
+      "viewAll": "View all"
+    },
+    "categories": {
+      "kicker": "Marketplace",
+      "title": "Shop by category",
+      "description": "AI accounts, memberships and digital services",
+      "viewAll": "View all products",
+      "count": "{count} products",
+      "comingSoon": "Coming soon",
+      "from": "From {price}"
+    },
+    "about": {
+      "kicker": "About us",
+      "title": "Reliable digital resources for global business",
+      "description": "We provide verifiable digital products and account services that help individuals and teams reduce procurement and operating costs.",
+      "learnMore": "Learn more",
+      "features": {
+        "auto": {
+          "title": "Instant delivery",
+          "description": "Automatic fulfillment right after payment."
+        },
+        "safe": {
+          "title": "Secure transactions",
+          "description": "Orders and credentials are visible only to you."
+        },
+        "support": {
+          "title": "24/7 support",
+          "description": "Pre-sales and after-sales help whenever you need it."
+        },
+        "pricing": {
+          "title": "Transparent pricing",
+          "description": "Clear prices with visible promotions and wholesale tiers."
+        }
+      }
     }
   },
   "products": {
@@ -185,7 +242,10 @@
     "promotionBadge": "Promo",
     "searchBoxPlaceholder": "Search products by name or keyword...",
     "viewDetails": "View Details",
-    "quickBuy": "Buy"
+    "quickBuy": "Buy",
+    "marketKicker": "Marketplace",
+    "marketTitle": "All Products",
+    "marketSubtitle": "Browse available products with search, category filters and quick checkout."
   },
   "productDetail": {
     "description": "Description",
@@ -257,6 +317,9 @@
     "dismissToday": "Don't show today",
     "dismissForever": "Don't show again"
   },
+  "promoBar": {
+    "cta": "Limited offer"
+  },
   "about": {
     "title": "About Us",
     "subtitle": "Learn about Dujiao-Next",
@@ -277,6 +340,27 @@
     "logout": "Logout",
     "selectLanguage": "Select Language",
     "more": "More"
+  },
+  "storefrontHeader": {
+    "menu": "Main navigation",
+    "allProducts": "All Products",
+    "help": "Help",
+    "search": "Search",
+    "account": "Account",
+    "shopCategory": "Shop {name}",
+    "categoryNote": "Browse available products by category and receive delivery after checkout.",
+    "popularProducts": "Popular Products",
+    "noProducts": "No products are currently available in this category",
+    "viewCategory": "View all {name}",
+    "services": "Services and Help",
+    "serviceNote": "Find order, delivery, and after-sales support here.",
+    "preferences": "Language and Appearance",
+    "categories": "Product Categories",
+    "accountAndPreferences": "Account and Preferences",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "lightAppearance": "Light Appearance",
+    "darkAppearance": "Dark Appearance"
   },
   "toast": {
     "addedToCart": "Added to cart"

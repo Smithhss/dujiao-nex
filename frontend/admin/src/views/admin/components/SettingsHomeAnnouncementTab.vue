@@ -34,8 +34,10 @@ const createLocalizedField = (): Record<SupportedLanguage, string> => ({
 const form = reactive({
   enabled: false,
   type: 'normal' as 'normal' | 'info' | 'warning',
+  display_mode: 'popup' as 'popup' | 'bar' | 'both',
   title: createLocalizedField(),
   content: createLocalizedField(),
+  link: '',
   start_at: '',
   end_at: '',
 })
@@ -72,12 +74,14 @@ const fetchAnnouncement = async () => {
       const d = data as Record<string, unknown>
       form.enabled = d.enabled === true
       form.type = d.type === 'info' || d.type === 'warning' ? d.type : 'normal'
+      form.display_mode = d.display_mode === 'bar' || d.display_mode === 'both' ? d.display_mode : 'popup'
       const title = (d.title as Record<string, string>) || {}
       const content = (d.content as Record<string, string>) || {}
       for (const lang of supportedLanguages) {
         form.title[lang] = title[lang] || ''
         form.content[lang] = content[lang] || ''
       }
+      form.link = typeof d.link === 'string' ? d.link : ''
       form.start_at = toLocalInput((d.start_at as string) || '')
       form.end_at = toLocalInput((d.end_at as string) || '')
     }
@@ -89,6 +93,34 @@ const fetchAnnouncement = async () => {
 }
 
 const save = async () => {
+  const hasTitle = supportedLanguages.some((lang) => form.title[lang].trim() !== '')
+  const hasContent = supportedLanguages.some((lang) => !isRichTextEmpty(form.content[lang]))
+  const link = form.link.trim()
+  const needsTitle = form.display_mode === 'bar' || form.display_mode === 'both'
+  const needsContent = form.display_mode === 'popup' || form.display_mode === 'both'
+
+  if (form.enabled && needsTitle && !hasTitle) {
+    notifyError(t('admin.settings.homeAnnouncement.validationTitleRequired'))
+    return
+  }
+  if (form.enabled && needsContent && !hasContent) {
+    notifyError(t('admin.settings.homeAnnouncement.validationContentRequired'))
+    return
+  }
+  let invalidLink = link.startsWith('//')
+  if (link && !invalidLink && !link.startsWith('/')) {
+    try {
+      const parsed = new URL(link)
+      invalidLink = !['http:', 'https:'].includes(parsed.protocol) || parsed.hostname === ''
+    } catch {
+      invalidLink = true
+    }
+  }
+  if (invalidLink) {
+    notifyError(t('admin.settings.homeAnnouncement.validationLinkInvalid'))
+    return
+  }
+
   submitting.value = true
   try {
     const content = createLocalizedField()
@@ -98,8 +130,10 @@ const save = async () => {
     await adminAPI.updateHomeAnnouncement({
       enabled: form.enabled,
       type: form.type,
+      display_mode: form.display_mode,
       title: { ...form.title },
       content,
+      link,
       start_at: toRFC3339(form.start_at),
       end_at: toRFC3339(form.end_at),
     })
@@ -136,6 +170,22 @@ defineExpose({ save, submitting })
           <Switch v-model="form.enabled" />
         </div>
 
+        <!-- 展示方式 -->
+        <div class="space-y-2">
+          <Label class="text-sm font-medium">{{ t('admin.settings.homeAnnouncement.displayMode') }}</Label>
+          <Select v-model="form.display_mode">
+            <SelectTrigger class="h-10 w-full sm:w-60">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="popup">{{ t('admin.settings.homeAnnouncement.displayModePopup') }}</SelectItem>
+              <SelectItem value="bar">{{ t('admin.settings.homeAnnouncement.displayModeBar') }}</SelectItem>
+              <SelectItem value="both">{{ t('admin.settings.homeAnnouncement.displayModeBoth') }}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="text-xs text-muted-foreground">{{ t('admin.settings.homeAnnouncement.displayModeDesc') }}</p>
+        </div>
+
         <!-- 公告类型 -->
         <div class="space-y-2">
           <Label class="text-sm font-medium">{{ t('admin.settings.homeAnnouncement.type') }}</Label>
@@ -161,12 +211,19 @@ defineExpose({ save, submitting })
         </div>
 
         <!-- 公告内容 -->
-        <div class="space-y-2">
+        <div v-if="form.display_mode !== 'bar'" class="space-y-2">
           <div class="flex items-center gap-2">
             <Label class="text-sm font-medium">{{ t('admin.settings.homeAnnouncement.content') }}</Label>
             <span class="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">{{ currentLang }}</span>
           </div>
           <RichEditor :key="`announcement-${currentLang}`" v-model="form.content[currentLang]" :placeholder="t('admin.settings.homeAnnouncement.contentPlaceholder')" />
+        </div>
+
+        <!-- 顶栏跳转 -->
+        <div v-if="form.display_mode !== 'popup'" class="space-y-2">
+          <Label class="text-sm font-medium">{{ t('admin.settings.homeAnnouncement.link') }}</Label>
+          <Input v-model.trim="form.link" :placeholder="t('admin.settings.homeAnnouncement.linkPlaceholder')" />
+          <p class="text-xs text-muted-foreground">{{ t('admin.settings.homeAnnouncement.linkHint') }}</p>
         </div>
 
         <!-- 排期 -->

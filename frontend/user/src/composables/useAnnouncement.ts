@@ -9,8 +9,12 @@ interface DismissRecord {
 
 export interface HomeAnnouncement {
   type: string
+  display_mode?: 'popup' | 'bar' | 'both'
   title: Record<string, string>
   content: Record<string, string>
+  link?: string
+  start_at?: string
+  end_at?: string
   version: string
 }
 
