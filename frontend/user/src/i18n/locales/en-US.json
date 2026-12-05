@@ -1214,6 +1214,7 @@
     "title": "Cart",
     "subtitle": "Review items before checkout",
     "empty": "Your cart is empty",
+    "emptyHint": "Add items to your cart, then review the options and quantities before checkout.",
     "emptyAction": "Browse products",
     "priceLabel": "Price",
     "skuLabel": "SKU",

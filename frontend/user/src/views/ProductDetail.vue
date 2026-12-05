@@ -26,14 +26,14 @@
           </nav>
 
           <div class="mt-8 grid gap-9 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-14">
-            <div class="order-2 min-w-0 lg:order-1">
-              <div class="relative grid aspect-[1.36/1] place-items-center overflow-hidden rounded-[28px] bg-[radial-gradient(circle_at_50%_32%,#ffffff_0%,#f7f7f9_58%,#eff0f2_100%)] dark:bg-[radial-gradient(circle_at_50%_32%,#303338_0%,#24262b_58%,#1c1e22_100%)]">
-                <div class="detail-image-plate relative flex h-[82%] w-[82%] max-w-[540px] items-center justify-center overflow-hidden rounded-[28px] bg-white shadow-[0_20px_44px_-32px_rgba(15,18,22,0.35)]" style="background: #ffffff !important">
+            <div class="order-1 min-w-0 lg:order-1">
+              <div class="relative grid aspect-[1.4/1] place-items-center overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,#fafafc_0%,#f2f2f5_100%)] dark:bg-[linear-gradient(180deg,#25272b_0%,#1c1e22_100%)]">
+                <div class="detail-image-plate relative flex h-[74%] w-[74%] max-w-[480px] items-center justify-center overflow-hidden rounded-[24px] bg-white shadow-[0_26px_54px_-40px_rgba(15,18,22,0.45)] ring-1 ring-black/[0.04]" style="background: #ffffff !important">
                   <img
                     v-if="currentImage"
                     :src="currentImage"
                     :alt="getLocalizedText(product.title)"
-                    class="h-full w-full object-contain p-6 sm:p-9 lg:p-12"
+                    class="h-full w-full object-contain p-5 sm:p-8 lg:p-10"
                   />
                   <Package v-else class="h-20 w-20 text-[#a1a7ae]" :stroke-width="1.1" />
                 </div>
@@ -44,7 +44,7 @@
                   v-for="(image, idx) in images"
                   :key="`${image}-${idx}`"
                   type="button"
-                  class="detail-thumb-plate h-[64px] w-[78px] flex-none overflow-hidden rounded-[10px] border-2 bg-white p-2 transition-colors dark:bg-[#f5f6f7]"
+                  class="detail-thumb-plate h-[58px] w-[72px] flex-none overflow-hidden rounded-[10px] border-2 bg-white p-2 transition-colors dark:bg-[#f5f6f7]"
                   style="background: #ffffff !important"
                   :class="image === currentImage ? 'border-[#1a1a1a] dark:border-white' : 'border-transparent hover:border-black/20 dark:hover:border-white/30'"
                   @click="currentImage = image"
@@ -81,10 +81,10 @@
               </div>
             </div>
 
-            <div class="order-1 min-w-0 lg:sticky lg:top-[88px] lg:order-2">
+            <div class="order-2 min-w-0 lg:sticky lg:top-[88px] lg:order-2">
               <div>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                  <span v-if="categoryName" class="font-semibold text-[#bf4800] dark:text-[#ffb27a]">
+                  <span v-if="categoryName" class="font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                     {{ categoryName }}
                   </span>
                   <span v-for="(tag, i) in product.tags || []" :key="`tag-${i}`" class="text-muted-foreground">
@@ -92,7 +92,7 @@
                   </span>
                 </div>
 
-                <h1 class="mt-3 text-[32px] font-semibold leading-[1.08] tracking-[-0.045em] text-foreground [text-wrap:balance] md:text-[42px]">
+                <h1 class="mt-3 text-[30px] font-semibold leading-[1.1] tracking-[-0.045em] text-foreground [text-wrap:balance] md:text-[40px]">
                   {{ getLocalizedText(product.title) }}
                 </h1>
 
@@ -184,10 +184,10 @@
                       v-for="sku in activeSkus"
                       :key="sku.id"
                       type="button"
-                      class="flex min-h-[62px] flex-col items-start rounded-[12px] border px-4 py-3 text-left text-[13px] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors"
+                      class="flex min-h-[62px] flex-col items-start rounded-[14px] border px-4 py-3 text-left text-[13px] transition-colors"
                       :class="[
                         normalizeSkuId(sku.id) === selectedSkuId
-                          ? 'border-foreground bg-white dark:border-white dark:bg-secondary'
+                          ? 'border-foreground bg-white ring-1 ring-foreground/10 dark:border-white dark:bg-secondary dark:ring-white/10'
                           : 'border-black/[0.1] bg-white hover:border-black/30 dark:border-white/10 dark:bg-secondary/50 dark:hover:border-white/30',
                         !isSkuPurchasable(sku) ? 'cursor-not-allowed opacity-45' : '',
                       ]"
@@ -203,7 +203,7 @@
 
                 <div class="mt-5 flex items-center justify-between gap-4 border-t border-black/[0.08] pt-5 dark:border-white/10">
                   <h2 class="text-[13px] font-semibold text-foreground">{{ t('productDetail.quantity') }}</h2>
-                  <div class="inline-flex items-center rounded-full border border-black/[0.1] bg-white p-0.5 dark:border-white/10 dark:bg-secondary/50">
+                  <div class="inline-flex items-center rounded-[10px] border border-black/[0.1] bg-white p-0.5 dark:border-white/10 dark:bg-secondary/50">
                     <button
                       type="button"
                       class="grid h-8 w-8 place-items-center rounded-full text-foreground transition hover:bg-secondary disabled:opacity-30"
@@ -289,12 +289,12 @@
         <section v-if="getLocalizedText(product.description) || product.content" class="mt-12 border-t border-black/[0.08] pt-12 dark:border-white/10">
           <div class="grid gap-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
             <div>
-              <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-[#df3328]">{{ t('productDetail.details') }}</p>
-              <h2 class="mt-2 text-[28px] font-bold leading-[1.15] tracking-[-0.04em] text-foreground md:text-[34px]">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{{ t('productDetail.details') }}</p>
+              <h2 class="mt-2 text-[26px] font-semibold leading-[1.15] tracking-[-0.04em] text-foreground md:text-[32px]">
                 {{ getLocalizedText(product.title) }}
               </h2>
             </div>
-            <div class="theme-prose prose prose-neutral max-w-none dark:prose-invert prose-a:text-[#1677c8] prose-headings:font-semibold prose-headings:tracking-[-0.02em] prose-img:my-8">
+            <div class="theme-prose prose prose-neutral max-w-none dark:prose-invert prose-a:text-foreground prose-headings:font-semibold prose-headings:tracking-[-0.02em] prose-img:my-8">
               <p v-if="getLocalizedText(product.description)" class="text-[15px] leading-[1.75]">{{ getLocalizedText(product.description) }}</p>
               <div v-if="product.content" v-html="processHtmlForDisplay(getLocalizedText(product.content))"></div>
             </div>
@@ -303,10 +303,10 @@
 
         <section v-if="relatedPosts.length" class="mt-14">
           <div class="mb-5 flex items-end justify-between gap-4">
-            <h2 class="text-[26px] font-bold tracking-[-0.04em] text-foreground md:text-[32px]">
+            <h2 class="text-[26px] font-semibold tracking-[-0.04em] text-foreground md:text-[32px]">
               {{ t('productDetail.relatedPosts') }}
             </h2>
-            <RouterLink to="/blog" class="text-[13px] font-semibold text-[#1677c8] hover:underline">{{ t('nav.blog') }}</RouterLink>
+            <RouterLink to="/blog" class="text-[13px] font-semibold text-muted-foreground transition hover:text-foreground hover:underline">{{ t('nav.blog') }}</RouterLink>
           </div>
           <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             <RouterLink
@@ -331,7 +331,7 @@
                 <p v-if="post.summary" class="mt-2 line-clamp-2 text-[12px] leading-[1.55] text-muted-foreground">
                   {{ getLocalizedText(post.summary) }}
                 </p>
-                <span class="mt-auto inline-flex items-center gap-1 pt-4 text-[12px] font-semibold text-[#1677c8]">
+                <span class="mt-auto inline-flex items-center gap-1 pt-4 text-[12px] font-semibold text-foreground">
                   {{ t('blog.readMore') }}
                   <ChevronRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
@@ -341,7 +341,7 @@
         </section>
 
         <div class="mt-10 text-center">
-          <RouterLink to="/products" class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#1677c8] transition hover:underline">
+          <RouterLink to="/products" class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground transition hover:text-foreground hover:underline">
             <ArrowLeft class="h-4 w-4" />
             {{ t('productDetail.backToProducts') }}
           </RouterLink>

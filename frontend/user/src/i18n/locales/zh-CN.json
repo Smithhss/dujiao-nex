@@ -1167,6 +1167,7 @@
     "title": "购物车",
     "subtitle": "确认商品后进入结算",
     "empty": "购物车为空",
+    "emptyHint": "将心仪的商品加入购物车，确认规格与数量后即可结算。",
     "emptyAction": "去逛逛",
     "priceLabel": "价格",
     "skuLabel": "规格",

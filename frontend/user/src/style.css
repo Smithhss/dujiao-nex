@@ -426,8 +426,19 @@ html[data-telegram-mini-app="true"] body {
 }
 
 @keyframes theme-slide-up {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  60% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 @keyframes theme-bounce-in {
@@ -699,4 +710,15 @@ html[data-telegram-mini-app="true"] body {
 .theme-prose p:has(> img) + p:has(> img),
 .theme-prose p:has(> img) + p:has(> img) > img {
   margin-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-slide-up,
+  .theme-bounce-in {
+    animation: none !important;
+  }
+
+  .theme-skeleton {
+    animation-duration: 0.001ms !important;
+  }
 }
