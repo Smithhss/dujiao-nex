@@ -80,11 +80,34 @@ const promoBarHeight = computed(() => (promoBarAnnouncement.value && promoBarVis
 <style>
 .page-fade-enter-active,
 .page-fade-leave-active {
-  transition: opacity 200ms ease;
+  transition:
+    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform, filter;
 }
 
 .page-fade-enter-from,
 .page-fade-leave-to {
   opacity: 0;
+  filter: blur(3px);
+  transform: translate3d(0, 8px, 0) scale(0.996);
+}
+
+.page-fade-leave-to {
+  transform: translate3d(0, -4px, 0) scale(0.998);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-enter-active,
+  .page-fade-leave-active {
+    transition: opacity 120ms ease;
+  }
+
+  .page-fade-enter-from,
+  .page-fade-leave-to {
+    filter: none;
+    transform: none;
+  }
 }
 </style>

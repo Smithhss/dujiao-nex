@@ -1,5 +1,10 @@
 <template>
-  <header ref="headerEl" class="storefront-header" :style="{ top: `${topOffset}px` }">
+  <header
+    ref="headerEl"
+    class="storefront-header"
+    :class="{ 'is-scrolled': isScrolled }"
+    :style="{ top: `${topOffset}px` }"
+  >
     <div class="sf-nav">
       <RouterLink class="sf-brand" to="/" :title="brandName">
         <BrandMark v-if="!brandLogo" />
@@ -475,11 +480,13 @@ const mobileMenuOpen = ref(false)
 const accountOpen = ref(false)
 const searchOpen = ref(false)
 const searchQuery = ref('')
+const isScrolled = ref(false)
 const activeCategory = ref<CategoryGroup | null>(null)
 const menuProducts = ref<any[]>([])
 const menuProductsLoading = ref(false)
 const productCache = new Map<number, any[]>()
 const previousBodyOverflow = ref('')
+let scrollFrame = 0
 
 const languages = [
   { code: 'zh-CN', name: '简体中文', shortName: '简' },
@@ -743,12 +750,24 @@ const onResize = () => {
   }
 }
 
+const syncScrolledState = () => {
+  isScrolled.value = window.scrollY > 6
+  scrollFrame = 0
+}
+
+const onScroll = () => {
+  if (scrollFrame) return
+  scrollFrame = window.requestAnimationFrame(syncScrolledState)
+}
+
 watch(() => route.fullPath, closeAll)
 
 onMounted(async () => {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onResize, { passive: true })
+  window.addEventListener('scroll', onScroll, { passive: true })
+  syncScrolledState()
   try {
     const response = await categoryAPI.list()
     categories.value = Array.isArray(response.data?.data) ? response.data.data : []
@@ -761,6 +780,8 @@ onUnmounted(() => {
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('scroll', onScroll)
+  if (scrollFrame) window.cancelAnimationFrame(scrollFrame)
   restoreMobileBottomNav()
 })
 </script>
@@ -780,12 +801,20 @@ onUnmounted(() => {
   box-shadow: inset 0 -1px 0 var(--ui-border);
   -webkit-backdrop-filter: saturate(1.8) blur(20px);
   backdrop-filter: saturate(1.8) blur(20px);
+  transition: background-color 220ms ease, box-shadow 220ms ease;
+}
+
+.storefront-header.is-scrolled {
+  background: color-mix(in srgb, var(--ui-bg-elevated) 93%, transparent);
+  box-shadow:
+    inset 0 -1px 0 var(--ui-border),
+    0 18px 34px -30px rgba(0, 0, 0, 0.48);
 }
 
 .sf-nav {
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: 22px;
   width: 100%;
   max-width: var(--sf-content-width);
   height: 100%;
@@ -797,7 +826,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  min-width: 138px;
+  min-width: 126px;
   color: var(--sf-ink);
   text-decoration: none;
 }
@@ -830,21 +859,21 @@ onUnmounted(() => {
 .sf-search {
   position: relative;
   display: flex;
-  flex: 0 0 248px;
+  flex: 0 0 232px;
   align-items: center;
-  height: 34px;
+  height: 32px;
   padding: 0 11px;
   border: 1px solid var(--ui-border);
-  border-radius: 11px;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--ui-bg-elevated) 82%, var(--ui-bg-soft));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 2px rgba(0, 0, 0, 0.025);
   transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
 .sf-search:focus-within {
-  border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  border-color: color-mix(in srgb, var(--sf-ink) 24%, transparent);
   background: var(--ui-bg-elevated);
-  box-shadow: 0 0 0 3px var(--ui-focus-ring), 0 8px 20px -18px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sf-ink) 6%, transparent), 0 8px 20px -18px rgba(0, 0, 0, 0.4);
 }
 
 .sf-search-icon {
@@ -864,7 +893,7 @@ onUnmounted(() => {
   background: transparent;
   color: var(--ui-text-primary);
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .sf-search-input::placeholder {
@@ -946,12 +975,12 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   height: var(--sf-header-height);
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
   background: transparent;
   color: color-mix(in srgb, var(--sf-ink) 78%, transparent);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -964,15 +993,23 @@ onUnmounted(() => {
   color: var(--sf-ink);
 }
 
-.sf-link.is-active::after {
+.sf-link::after {
   position: absolute;
-  right: 13px;
+  right: 12px;
   bottom: 0;
-  left: 13px;
-  height: 2px;
+  left: 12px;
+  height: 1.5px;
   border-radius: 2px;
   background: var(--sf-ink);
   content: '';
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sf-link.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
 }
 
 .sf-actions {
@@ -996,8 +1033,8 @@ onUnmounted(() => {
 .sf-icon-button {
   position: relative;
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border: 0;
   border-radius: 999px;
@@ -1017,14 +1054,14 @@ onUnmounted(() => {
 }
 
 .sf-icon-button svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 
 .sf-cart-count {
   position: absolute;
-  top: 4px;
-  right: 1px;
+  top: 3px;
+  right: 0;
   display: grid;
   min-width: 15px;
   height: 15px;

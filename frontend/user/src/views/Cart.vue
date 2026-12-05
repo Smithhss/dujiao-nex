@@ -1,35 +1,34 @@
 <template>
   <div class="min-h-screen bg-white pb-20 pt-24 text-foreground dark:bg-background">
-    <div class="mx-auto w-full max-w-[1080px] px-5 sm:px-8 lg:px-10">
+    <div class="mx-auto w-full max-w-[1120px] px-5 sm:px-8 lg:px-10">
       <nav class="flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
         <RouterLink to="/" class="transition-colors hover:text-foreground">{{ t('nav.home') }}</RouterLink>
         <ChevronRight class="h-3.5 w-3.5" />
         <span class="text-foreground">{{ t('cart.title') }}</span>
       </nav>
 
-      <header class="mt-8 text-center">
-        <h1 class="text-[34px] font-semibold tracking-[-0.045em] text-foreground md:text-[40px]">{{ t('cart.title') }}</h1>
-        <p class="mt-3 text-[14px] text-muted-foreground">{{ t('cart.subtitle') }}</p>
-        <div v-if="cartItems.length" class="mt-6 flex flex-col items-center gap-3">
-          <Button as-child class="h-11 w-full max-w-[300px] rounded-[8px] bg-[#1a1a1a] text-[14px] font-semibold text-white hover:bg-[#333] dark:bg-white dark:text-[#111]">
-            <RouterLink to="/checkout">{{ t('cart.checkout') }}</RouterLink>
-          </Button>
-          <RouterLink to="/products" class="inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc] hover:underline">
+      <header class="mt-7">
+        <h1 class="text-[36px] font-semibold tracking-[-0.05em] text-foreground md:text-[44px]">{{ t('cart.title') }}</h1>
+        <p class="mt-2.5 text-[13px] text-muted-foreground md:text-[14px]">{{ t('cart.subtitle') }}</p>
+      </header>
+
+      <CheckoutSteps class="mt-7 max-w-[760px]" current-step="cart" />
+
+      <div v-if="cartItems.length === 0" class="mx-auto mt-12 max-w-[680px]">
+        <div class="rounded-[24px] bg-[#fbfbfd] px-6 py-14 text-center ring-1 ring-black/[0.05] dark:bg-white/[0.035] dark:ring-white/[0.08] sm:px-10">
+          <span class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-white text-foreground/45 shadow-[0_18px_36px_-28px_rgba(0,0,0,0.45)] ring-1 ring-black/[0.04] dark:bg-white/[0.06] dark:ring-white/[0.08]">
+            <ShoppingBag class="h-7 w-7" :stroke-width="1.35" />
+          </span>
+          <p class="mt-5 text-[20px] font-semibold tracking-[-0.025em] text-foreground">{{ t('cart.empty') }}</p>
+          <p class="mx-auto mt-2 max-w-[360px] text-[12.5px] leading-[1.65] text-muted-foreground">{{ t('cart.emptyHint') }}</p>
+          <RouterLink
+            to="/products"
+            class="mt-6 inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#1a1a1a] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#333] dark:bg-white dark:text-[#111] dark:hover:bg-white/85"
+          >
             {{ t('cart.emptyAction') }}
             <ArrowRight class="h-3.5 w-3.5" />
           </RouterLink>
         </div>
-      </header>
-
-      <CheckoutSteps class="mx-auto mt-8 max-w-[720px]" current-step="cart" />
-
-      <div v-if="cartItems.length === 0" class="mt-10 border-t border-black/[0.08] py-16 dark:border-white/10">
-        <EmptyState
-          icon="cart"
-          :title="t('cart.empty')"
-          :action-label="t('cart.emptyAction')"
-          action-to="/products"
-        />
       </div>
 
       <template v-else>
@@ -43,7 +42,7 @@
                 <SmartImage
                   :src="cartItemImage(item)"
                   :alt="getLocalizedText(item.title)"
-                  img-class="h-full w-full object-contain p-5 md:p-8"
+                  img-class="h-full w-full max-h-[82%] max-w-[82%] object-contain"
                 />
               </RouterLink>
 
@@ -82,7 +81,7 @@
                 </div>
 
                 <div class="mt-5 flex flex-wrap items-center gap-3">
-                  <div class="inline-flex h-9 items-center overflow-hidden rounded-full border border-black/[0.1] bg-white dark:border-white/15 dark:bg-transparent">
+                  <div class="inline-flex h-9 items-center overflow-hidden rounded-[10px] border border-black/[0.1] bg-white dark:border-white/15 dark:bg-transparent">
                     <button
                       type="button"
                       class="grid h-full w-9 place-items-center text-muted-foreground transition-colors hover:bg-black/[0.035] hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-white/[0.06]"
@@ -122,7 +121,7 @@
                 <p class="text-[20px] font-semibold tabular-nums tracking-[-0.03em] text-foreground md:text-[24px]">{{ itemSubtotal(item) }}</p>
                 <button
                   type="button"
-                  class="text-[12px] font-medium text-[#0066cc] transition-colors hover:underline"
+                  class="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
                   :aria-label="t('cart.remove')"
                   @click="removeWithUndo(item)"
                 >
@@ -134,7 +133,7 @@
         </section>
 
         <div class="mt-8 flex justify-end">
-          <div class="w-full border-t border-black/[0.08] pt-7 dark:border-white/10 md:w-[52%]">
+          <div class="w-full rounded-[20px] bg-[#fbfbfd] p-5 ring-1 ring-black/[0.05] dark:bg-white/[0.035] dark:ring-white/[0.08] md:w-[52%] md:p-6">
             <div class="space-y-3 text-[14px]">
               <div class="flex items-center justify-between">
                 <span class="text-muted-foreground">{{ t('cart.itemsCount') }}</span>
@@ -162,13 +161,11 @@
                 <ArrowRight class="h-4 w-4" />
               </RouterLink>
             </Button>
-            <Button
-              as-child
-              variant="ghost"
-              size="lg"
-              class="mt-1.5 h-11 w-full rounded-[12px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
-            >
-              <RouterLink to="/products">{{ t('cart.emptyAction') }}</RouterLink>
+            <Button as-child variant="ghost" size="lg" class="mt-1.5 h-10 w-full rounded-[12px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground">
+              <RouterLink to="/products" class="inline-flex items-center justify-center gap-1.5">
+                {{ t('cart.emptyAction') }}
+                <ArrowRight class="h-3.5 w-3.5" />
+              </RouterLink>
             </Button>
           </div>
         </div>
@@ -179,10 +176,9 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ChevronRight, Minus, Plus, ShieldCheck } from 'lucide-vue-next'
+import { ArrowRight, ChevronRight, Minus, Plus, ShieldCheck, ShoppingBag } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import EmptyState from '../components/EmptyState.vue'
 import SmartImage from '../components/SmartImage.vue'
 import CheckoutSteps from '../components/checkout/CheckoutSteps.vue'
 import { useCart } from '../composables/useCart'

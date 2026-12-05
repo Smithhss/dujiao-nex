@@ -6,12 +6,17 @@
         :key="item.path"
         :to="item.path"
         class="group relative flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 transition-colors"
-        :class="isActive(item.path) ? 'text-[#df3328] dark:text-[#ff8981]' : 'text-muted-foreground'"
+        :class="isActive(item.path) ? 'text-foreground' : 'text-muted-foreground'"
       >
+        <span
+          v-if="isActive(item.path)"
+          class="absolute top-0 h-[2px] w-5 rounded-full bg-foreground"
+          aria-hidden="true"
+        ></span>
         <span
           class="grid h-7 w-7 place-items-center rounded-full transition duration-200"
           :class="isActive(item.path)
-            ? 'bg-[#fff0ed] shadow-[0_6px_14px_-10px_rgba(223,51,40,0.65)] ring-1 ring-[#df3328]/10 dark:bg-[#3b1c1a] dark:ring-[#ff8981]/15'
+            ? 'bg-black/[0.055] ring-1 ring-black/[0.04] dark:bg-white/[0.08] dark:ring-white/[0.06]'
             : 'group-hover:bg-secondary/70'"
         >
           <House v-if="item.icon === 'home'" class="h-[18px] w-[18px]" :stroke-width="1.8" />
@@ -25,7 +30,7 @@
           </div>
           <CircleUserRound v-else-if="item.icon === 'me'" class="h-[18px] w-[18px]" :stroke-width="1.8" />
         </span>
-        <span class="text-[10px] leading-none" :class="isActive(item.path) ? 'font-bold' : 'font-medium'">{{ t(item.label) }}</span>
+        <span class="text-[10px] leading-none" :class="isActive(item.path) ? 'font-semibold' : 'font-medium'">{{ t(item.label) }}</span>
       </router-link>
     </div>
   </nav>

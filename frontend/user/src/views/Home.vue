@@ -153,7 +153,7 @@
 
     <!-- ==================== CARD MODE ==================== -->
     <template v-else>
-      <section v-if="showHeroSection || activeHeroProduct || bannerLoading" class="relative z-10 px-3 pb-8 pt-[52px] sm:px-4 md:pb-10">
+      <section v-if="showHeroSection || activeHeroProduct || bannerLoading" v-reveal class="home-reveal relative z-10 px-3 pb-8 pt-[52px] sm:px-4 md:pb-10">
         <div class="mx-auto w-full max-w-[1340px]">
           <div
             class="ab-hero-stage relative h-auto overflow-hidden lg:h-[340px]"
@@ -314,14 +314,16 @@
 
       <section
         v-if="platformTiles.length > 0"
-        class="relative z-10 mt-5 border-y border-black/[0.055] bg-white dark:border-white/10 dark:bg-card md:mt-6"
+        v-reveal
+        class="home-reveal relative z-10 mt-5 border-y border-black/[0.055] bg-white dark:border-white/10 dark:bg-card md:mt-6"
       >
         <div class="mx-auto grid w-full max-w-[980px] grid-cols-5 px-3 sm:px-5">
           <RouterLink
-            v-for="tile in platformTiles"
+            v-for="(tile, index) in platformTiles"
             :key="tile.key"
             :to="tile.to"
-            class="group flex min-w-0 flex-col items-center justify-center gap-2.5 px-1 py-4 text-center transition-colors duration-300 hover:bg-black/[0.025] dark:hover:bg-white/[0.035] sm:gap-3 sm:py-5"
+            class="reveal-item group flex min-w-0 flex-col items-center justify-center gap-2.5 px-1 py-4 text-center transition-colors duration-300 hover:bg-black/[0.025] dark:hover:bg-white/[0.035] sm:gap-3 sm:py-5"
+            :style="{ '--reveal-order': index }"
           >
             <CategoryGlyph
               :label="tile.label"
@@ -339,7 +341,7 @@
         </div>
       </section>
 
-      <section class="relative z-10 bg-[#f7f9fb] py-14 dark:bg-background md:py-20">
+      <section v-reveal class="home-reveal relative z-10 bg-[#f7f9fb] py-14 dark:bg-background md:py-20">
         <div class="mx-auto w-full max-w-[1340px] px-4">
           <div class="mb-7 flex items-end justify-between gap-4">
             <div>
@@ -357,7 +359,7 @@
             </RouterLink>
           </div>
 
-          <div v-if="trendingProducts.length" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div v-if="trendingProducts.length" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             <ProductCard
               v-for="(product, idx) in trendingProducts"
               :key="product.id"
@@ -375,7 +377,7 @@
         </div>
       </section>
 
-      <section v-if="homeCategoryStats.length" class="relative z-10 bg-card py-14 md:py-20">
+      <section v-if="homeCategoryStats.length" v-reveal class="home-reveal relative z-10 bg-card py-14 md:py-20">
         <div class="mx-auto w-full max-w-[1340px] px-4">
           <div class="mb-7 flex flex-col justify-between gap-3 md:flex-row md:items-end">
             <div>
@@ -388,10 +390,11 @@
 
           <div class="grid gap-3 md:grid-cols-2">
             <RouterLink
-              v-for="stat in homeCategoryStats"
+              v-for="(stat, index) in homeCategoryStats"
               :key="stat.group.id"
               :to="`/categories/${stat.group.slug}`"
-              class="group flex min-h-[138px] items-center gap-4 rounded-[16px] border border-black/[0.05] bg-[linear-gradient(135deg,#fbfcfd,#f4f6f8)] px-5 py-5 transition duration-300 hover:-translate-y-0.5 hover:border-black/[0.08] hover:bg-white hover:shadow-[0_22px_46px_-32px_rgba(0,0,0,0.5)] dark:border-white/10 dark:bg-[linear-gradient(135deg,#25272c,#1b1d21)] dark:hover:bg-[linear-gradient(135deg,#2b2d32,#202226)] md:px-7"
+              class="reveal-item group flex min-h-[138px] items-center gap-4 rounded-[16px] border border-black/[0.05] bg-[linear-gradient(135deg,#fbfcfd,#f4f6f8)] px-5 py-5 transition duration-300 hover:-translate-y-0.5 hover:border-black/[0.08] hover:bg-white hover:shadow-[0_22px_46px_-32px_rgba(0,0,0,0.5)] dark:border-white/10 dark:bg-[linear-gradient(135deg,#25272c,#1b1d21)] dark:hover:bg-[linear-gradient(135deg,#2b2d32,#202226)] md:px-7"
+              :style="{ '--reveal-order': index }"
             >
               <CategoryGlyph :label="catName(stat.group)" size="lg" />
               <span class="min-w-0 flex-1">
@@ -416,7 +419,7 @@
         </div>
       </section>
 
-      <section class="relative z-10 border-y border-black/[0.05] bg-[#f7f9fb] py-14 dark:border-white/10 dark:bg-background md:py-20">
+      <section v-reveal class="home-reveal relative z-10 border-y border-black/[0.05] bg-[#f7f9fb] py-14 dark:border-white/10 dark:bg-background md:py-20">
         <div class="mx-auto grid w-full max-w-[1180px] gap-10 px-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16">
           <div>
             <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-[#df3328]">{{ t('home.about.kicker') }}</p>
@@ -437,9 +440,10 @@
 
           <div class="grid gap-3 sm:grid-cols-2">
             <article
-              v-for="feature in aboutFeatures"
+              v-for="(feature, index) in aboutFeatures"
               :key="feature.title"
-              class="rounded-[15px] border border-black/[0.05] bg-card p-5 shadow-[0_14px_30px_-26px_rgba(0,0,0,0.38)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-24px_rgba(0,0,0,0.42)] dark:border-white/10 md:p-6"
+              class="reveal-item rounded-[15px] border border-black/[0.05] bg-card p-5 shadow-[0_14px_30px_-26px_rgba(0,0,0,0.38)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-24px_rgba(0,0,0,0.42)] dark:border-white/10 md:p-6"
+              :style="{ '--reveal-order': index }"
             >
               <span class="grid h-10 w-10 place-items-center rounded-[11px] ring-1" :class="feature.chipClass">
                 <component :is="feature.icon" class="h-[18px] w-[18px]" :stroke-width="1.8" />
@@ -452,7 +456,7 @@
       </section>
 
       <template v-if="latestSectionVisible">
-        <section class="relative z-10 bg-card py-14 md:py-20">
+        <section v-reveal class="home-reveal relative z-10 bg-card py-14 md:py-20">
           <div class="mx-auto w-full max-w-[1340px] px-4">
             <div class="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-end">
               <div>
@@ -467,9 +471,10 @@
 
             <div v-if="posts.length > 0" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <article
-                v-for="post in posts"
+                v-for="(post, index) in posts"
                 :key="post.id"
-                class="group flex cursor-pointer flex-col overflow-hidden rounded-[14px] border border-black/[0.05] bg-[#f7f9fb] transition hover:-translate-y-1 hover:bg-white hover:shadow-[0_18px_40px_-30px_rgba(0,0,0,0.4)] dark:border-white/10 dark:bg-secondary/40 dark:hover:bg-secondary"
+                class="reveal-item group flex cursor-pointer flex-col overflow-hidden rounded-[14px] border border-black/[0.05] bg-[#f7f9fb] transition hover:-translate-y-1 hover:bg-white hover:shadow-[0_18px_40px_-30px_rgba(0,0,0,0.4)] dark:border-white/10 dark:bg-secondary/40 dark:hover:bg-secondary"
+                :style="{ '--reveal-order': index }"
                 @click="goToPost(post.slug)"
               >
                 <img
@@ -539,7 +544,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties, type Directive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -707,6 +712,33 @@ const prefersReducedMotion = () => (
   && typeof window.matchMedia === 'function'
   && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 )
+
+let revealObserver: IntersectionObserver | null = null
+
+const vReveal: Directive<HTMLElement> = {
+  mounted(el) {
+    if (prefersReducedMotion() || typeof IntersectionObserver === 'undefined') {
+      el.classList.add('is-visible')
+      return
+    }
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return
+          entry.target.classList.add('is-visible')
+          observer.unobserve(entry.target)
+        })
+      }, {
+        rootMargin: '0px 0px -7% 0px',
+        threshold: 0.12,
+      })
+    }
+    revealObserver.observe(el)
+  },
+  unmounted(el) {
+    revealObserver?.unobserve(el)
+  },
+}
 
 const stopHeroProductAutoPlay = () => {
   if (heroProductAutoPlayTimer) {
@@ -928,10 +960,43 @@ onUnmounted(() => {
   stopHeroAutoPlay()
   stopHeroProductAutoPlay()
   listCleanup()
+  revealObserver?.disconnect()
+  revealObserver = null
 })
 </script>
 
 <style scoped>
+.home-reveal {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translate3d(0, 20px, 0);
+  transition:
+    opacity 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform, filter;
+}
+
+.home-reveal.is-visible {
+  opacity: 1;
+  filter: blur(0);
+  transform: translate3d(0, 0, 0);
+}
+
+.reveal-item {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  transition:
+    opacity 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(var(--reveal-order, 0) * 34ms);
+}
+
+.home-reveal.is-visible .reveal-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
 .ab-hero {
   background:
     radial-gradient(circle at 84% 14%, rgba(226, 56, 47, 0.24), transparent 30%),
@@ -944,6 +1009,7 @@ onUnmounted(() => {
   overflow: hidden;
   border-radius: 16px;
   box-shadow: 0 20px 54px -34px rgba(0, 0, 0, 0.58);
+  transform: translate3d(0, 0, 0);
   will-change: left, top, width, height, opacity;
   transition:
     left 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
@@ -951,11 +1017,16 @@ onUnmounted(() => {
     width 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
     height 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
     opacity 340ms ease,
-    box-shadow 580ms ease;
+    box-shadow 580ms ease,
+    transform 440ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .ab-hero-card.is-active {
   box-shadow: 0 30px 74px -34px rgba(0, 0, 0, 0.78);
+}
+
+.ab-hero-card.is-active:hover {
+  transform: translate3d(0, -2px, 0);
 }
 
 .hero-card-art {
@@ -987,6 +1058,7 @@ onUnmounted(() => {
   mask-image: radial-gradient(ellipse at 58% 45%, black 0%, transparent 72%);
   opacity: 0.34;
   pointer-events: none;
+  animation: ab-dot-drift 28s linear infinite;
 }
 
 .ab-hero::after {
@@ -1000,6 +1072,7 @@ onUnmounted(() => {
   content: "";
   filter: blur(18px);
   pointer-events: none;
+  animation: ab-glow-drift 9s ease-in-out infinite alternate;
 }
 
 .ab-hero-glow {
@@ -1021,6 +1094,14 @@ onUnmounted(() => {
   background: radial-gradient(circle, rgba(255, 130, 114, 0.28), transparent 66%);
   filter: blur(26px);
   pointer-events: none;
+}
+
+.ab-hero-card.is-active .ab-stage-halo {
+  animation: ab-halo-breathe 7s ease-in-out infinite;
+}
+
+.ab-hero-card.is-active .ab-hero-glow {
+  animation: ab-glow-drift 9s ease-in-out infinite alternate;
 }
 
 .ab-product-plate {
@@ -1057,6 +1138,41 @@ onUnmounted(() => {
   transform: rotate(0deg) translateY(-3px);
 }
 
+.hero-primary-cta svg {
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.hero-primary-cta:hover svg {
+  transform: translateX(2px);
+}
+
+@keyframes ab-dot-drift {
+  from { background-position: 0 0; }
+  to { background-position: 20px 20px; }
+}
+
+@keyframes ab-glow-drift {
+  from {
+    opacity: 0.76;
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-3%, -2%, 0) scale(1.04);
+  }
+}
+
+@keyframes ab-halo-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
 .hero-product-fade-enter-active,
 .hero-product-fade-leave-active {
   transition:
@@ -1084,6 +1200,30 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-reveal {
+    opacity: 1;
+    filter: none;
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+
+  .home-reveal .reveal-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .ab-hero::before,
+  .ab-hero-card.is-active .ab-stage-halo,
+  .ab-hero-card.is-active .ab-hero-glow {
+    animation: none;
+  }
+
+  .ab-hero-card.is-active:hover {
+    transform: none;
+  }
+
   .hero-product-fade-enter-active,
   .hero-product-fade-leave-active {
     transition: opacity 120ms ease;

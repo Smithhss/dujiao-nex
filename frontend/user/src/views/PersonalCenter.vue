@@ -7,9 +7,9 @@
         <span class="text-foreground">{{ t('personalCenter.title') }}</span>
       </nav>
 
-      <header class="relative mb-5 overflow-hidden rounded-[28px] border border-black/[0.06] bg-white shadow-[0_24px_70px_-56px_rgba(0,0,0,0.45)] dark:border-white/10 dark:bg-card">
+      <header class="relative mb-5 overflow-hidden rounded-[24px] border border-black/[0.06] bg-white shadow-[0_24px_70px_-56px_rgba(0,0,0,0.45)] dark:border-white/10 dark:bg-card">
         <div class="pointer-events-none absolute inset-x-0 top-0 h-36 bg-[radial-gradient(110%_130%_at_12%_0%,rgba(0,0,0,0.055),transparent_58%),radial-gradient(80%_120%_at_88%_0%,rgba(223,51,40,0.08),transparent_62%)] dark:bg-[radial-gradient(110%_130%_at_12%_0%,rgba(255,255,255,0.08),transparent_58%),radial-gradient(80%_120%_at_88%_0%,rgba(255,90,79,0.09),transparent_62%)]"></div>
-        <div class="relative flex flex-col gap-6 p-6 lg:flex-row lg:items-center lg:justify-between lg:p-8">
+        <div class="relative flex flex-col gap-5 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between lg:p-7">
           <div class="flex min-w-0 items-center gap-4">
             <div class="grid h-[68px] w-[68px] flex-none place-items-center rounded-full bg-[#1d1d1f] text-[24px] font-semibold text-white shadow-[0_12px_26px_-14px_rgba(0,0,0,0.55)] dark:bg-white dark:text-[#1d1d1f]">
               {{ displayInitial }}
@@ -18,7 +18,7 @@
               <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
                 {{ t('personalCenter.title') }}
               </p>
-              <h1 class="mt-1 truncate text-[28px] font-semibold tracking-[-0.035em] text-foreground lg:text-[36px]">{{ userProfileStore.displayName }}</h1>
+              <h1 class="mt-1 truncate text-[27px] font-semibold tracking-[-0.035em] text-foreground lg:text-[34px]">{{ userProfileStore.displayName }}</h1>
               <p class="mt-1 truncate text-[13px] text-muted-foreground">{{ userProfileStore.profile?.email || t('personalCenter.subtitle') }}</p>
             </div>
           </div>
@@ -99,46 +99,46 @@
           <template v-if="currentSection === 'overview'">
             <!-- 数据一览 -->
             <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              <div class="rounded-[20px] border border-black/[0.06] bg-white p-4 dark:border-white/10 dark:bg-card sm:p-5">
+              <div class="rounded-[18px] border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/[0.1] dark:border-white/10 dark:bg-card dark:hover:border-white/[0.16] sm:p-5">
                 <div class="flex items-start justify-between gap-2">
                   <p class="text-[11px] font-medium leading-tight text-muted-foreground">{{ t('personalCenter.tabs.orders') }}</p>
                   <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#f5f5f7] text-foreground/55 dark:bg-white/[0.06]">
                     <ShoppingBag class="h-4 w-4" />
                   </span>
                 </div>
-                <p class="mt-8 text-[28px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+                <p class="mt-5 text-[26px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-foreground">
                   {{ userProfileStore.loadingOrders ? '—' : userProfileStore.ordersTotal }}
                 </p>
               </div>
-              <div class="rounded-[20px] border border-black/[0.06] bg-white p-4 dark:border-white/10 dark:bg-card sm:p-5">
+              <div class="rounded-[18px] border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/[0.1] dark:border-white/10 dark:bg-card dark:hover:border-white/[0.16] sm:p-5">
                 <div class="flex items-start justify-between gap-2">
                   <p class="text-[11px] font-medium leading-tight text-muted-foreground">{{ t('personalCenter.memberLevel.currentLevel') }}</p>
                   <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#f5f5f7] text-foreground/55 dark:bg-white/[0.06]">
                     <Crown class="h-4 w-4" />
                   </span>
                 </div>
-                <p class="mt-8 flex min-w-0 items-center gap-1.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-foreground">
+                <p class="mt-5 flex min-w-0 items-center gap-1.5 truncate text-[17px] font-semibold tracking-[-0.02em] text-foreground">
                   <img v-if="isImagePath(userProfileStore.currentLevel?.icon)" :src="getImageUrl(userProfileStore.currentLevel!.icon)" class="h-4 w-4 shrink-0 object-contain" alt="" />
                   <span class="truncate">{{ levelName(userProfileStore.currentLevel) }}</span>
                 </p>
               </div>
-              <div class="rounded-[20px] border border-black/[0.06] bg-white p-4 dark:border-white/10 dark:bg-card sm:p-5">
+              <div class="rounded-[18px] border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/[0.1] dark:border-white/10 dark:bg-card dark:hover:border-white/[0.16] sm:p-5">
                 <div class="flex items-start justify-between gap-2">
                   <p class="text-[11px] font-medium leading-tight text-muted-foreground">{{ t('personalCenter.memberLevel.discountRate') }}</p>
                   <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#f5f5f7] text-foreground/55 dark:bg-white/[0.06]">
                     <Percent class="h-4 w-4" />
                   </span>
                 </div>
-                <p class="mt-8 text-[24px] font-semibold leading-none tracking-[-0.03em] text-foreground">{{ discountText }}</p>
+                <p class="mt-5 text-[23px] font-semibold leading-none tracking-[-0.03em] text-foreground">{{ discountText }}</p>
               </div>
-              <div class="rounded-[20px] border border-black/[0.06] bg-white p-4 dark:border-white/10 dark:bg-card sm:p-5">
+              <div class="rounded-[18px] border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/[0.1] dark:border-white/10 dark:bg-card dark:hover:border-white/[0.16] sm:p-5">
                 <div class="flex items-start justify-between gap-2">
                   <p class="text-[11px] font-medium leading-tight text-muted-foreground">{{ t('personalCenter.overview.accountLabel') }}</p>
                   <span class="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#f5f5f7] text-foreground/55 dark:bg-white/[0.06]">
                     <ShieldCheck class="h-4 w-4" />
                   </span>
                 </div>
-                <p class="mt-8 text-[17px] font-semibold tracking-[-0.02em]" :class="emailVerifiedVariant === 'success' ? 'text-success' : 'text-warning'">{{ emailVerifiedLabel }}</p>
+                <p class="mt-5 text-[17px] font-semibold tracking-[-0.02em]" :class="emailVerifiedVariant === 'success' ? 'text-success' : 'text-warning'">{{ emailVerifiedLabel }}</p>
               </div>
             </div>
 
@@ -149,7 +149,7 @@
                 <div class="flex items-center gap-3.5">
                   <div class="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-[#f5f5f7] text-xl dark:bg-white/[0.06]">
                     <img v-if="isImagePath(userProfileStore.currentLevel?.icon)" :src="getImageUrl(userProfileStore.currentLevel!.icon)" class="h-7 w-7 object-contain" alt="" />
-                    <span v-else>{{ userProfileStore.currentLevel?.icon || '👤' }}</span>
+                    <Crown v-else class="h-5 w-5 text-foreground/70" :stroke-width="1.6" />
                   </div>
                   <div class="min-w-0">
                     <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{{ t('personalCenter.memberLevel.currentLevel') }}</p>
@@ -180,7 +180,7 @@
                   <div class="flex items-center gap-3">
                     <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-base opacity-60">
                       <img v-if="isImagePath(userProfileStore.nextLevel.icon)" :src="getImageUrl(userProfileStore.nextLevel.icon)" class="h-6 w-6 object-contain" alt="" />
-                      <span v-else>{{ userProfileStore.nextLevel.icon || '⭐' }}</span>
+                      <Crown v-else class="h-5 w-5 text-muted-foreground/70" :stroke-width="1.6" />
                     </div>
                     <div class="min-w-0">
                       <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{{ t('personalCenter.memberLevel.nextLevel') }}</p>

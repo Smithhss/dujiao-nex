@@ -1214,6 +1214,7 @@
     "title": "購物車",
     "subtitle": "確認商品後進入結算",
     "empty": "購物車為空",
+    "emptyHint": "將心儀的商品加入購物車，確認規格與數量後即可結算。",
     "emptyAction": "去逛逛",
     "priceLabel": "價格",
     "skuLabel": "規格",
