@@ -1,26 +1,26 @@
 <template>
-  <div class="products-page min-h-screen bg-[#f7f9fb] text-foreground dark:bg-background">
-    <section class="border-b border-black/[0.04] bg-card pt-[52px] dark:border-white/10">
-      <div class="mx-auto w-full max-w-[1340px] px-4 pb-8 pt-8 md:pb-10 md:pt-12">
-        <div class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+  <div class="products-page min-h-screen bg-[#f5f5f7] text-foreground dark:bg-background">
+    <section class="bg-card pt-[52px] dark:bg-card">
+      <div class="mx-auto w-full max-w-[1440px] px-5 pb-10 pt-10 sm:px-8 md:pb-12 md:pt-14 lg:px-10">
+        <div class="flex flex-col justify-between gap-8 md:flex-row md:items-end">
           <div>
-            <p class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#df3328]">
-              <span class="h-px w-5 bg-[#df3328]/45"></span>
+            <p class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#bf4800] dark:text-[#ffb27a]">
+              <span class="h-px w-6 bg-current opacity-45"></span>
               {{ t('products.marketKicker') }}
             </p>
-            <h1 class="mt-3 text-[34px] font-bold leading-[1.05] tracking-[-0.045em] text-foreground md:text-[44px]">
+            <h1 class="mt-4 text-[40px] font-semibold leading-[1.02] tracking-[-0.055em] text-foreground md:text-[56px]">
               {{ pageTitle }}
             </h1>
-            <p class="mt-3 max-w-[620px] text-[13px] leading-[1.65] text-muted-foreground md:text-[14px]">
+            <p class="mt-4 max-w-[620px] text-[14px] leading-[1.65] text-muted-foreground md:text-[15px]">
               {{ t('products.marketSubtitle') }}
             </p>
           </div>
 
-          <div class="relative w-full md:max-w-[360px]">
-            <Search class="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div class="relative w-full md:max-w-[380px]">
+            <Search class="pointer-events-none absolute left-4 top-1/2 h-[17px] w-[17px] -translate-y-1/2 text-muted-foreground" />
             <input
               v-model="searchQuery"
-              class="h-11 w-full rounded-full border border-black/[0.06] bg-white pl-11 pr-10 text-[13px] text-foreground shadow-[0_10px_24px_-22px_rgba(0,0,0,0.4)] outline-none transition focus:border-[#1677c8]/40 focus:ring-4 focus:ring-[#1677c8]/10 dark:border-white/10 dark:bg-secondary/45 dark:focus:bg-secondary"
+              class="h-12 w-full rounded-full border-0 bg-[#f5f5f7] pl-11 pr-10 text-[13px] text-foreground outline-none transition placeholder:text-[#86868b] focus:bg-white focus:ring-4 focus:ring-black/[0.06] dark:bg-secondary/60 dark:focus:bg-secondary"
               :placeholder="t('products.searchBoxPlaceholder')"
               :aria-label="t('products.searchLabel')"
             />
@@ -39,37 +39,39 @@
     </section>
 
     <section class="bg-card dark:bg-card">
-      <div class="mx-auto w-full max-w-[1340px] px-4">
-        <nav class="overflow-x-auto py-4" :aria-label="t('products.categories')">
+      <div class="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-10">
+        <nav class="overflow-x-auto border-b border-black/[0.08] dark:border-white/10" :aria-label="t('products.categories')">
           <div class="flex min-w-max items-center gap-2">
             <button
               type="button"
-              class="flex h-9 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-semibold transition"
+              class="relative flex h-12 items-center gap-2 px-3 text-[13px] font-semibold transition-colors"
               :class="selectedCategory === null
-                ? 'bg-[#17181a] text-white shadow-[0_8px_16px_-12px_rgba(0,0,0,0.55)] dark:bg-white dark:text-[#111]'
-                : 'bg-white text-[#555] ring-1 ring-black/[0.05] hover:bg-[#f7f8fa] hover:text-foreground dark:bg-secondary/50 dark:text-muted-foreground dark:ring-white/10 dark:hover:bg-secondary'"
+                ? 'text-foreground'
+                : 'text-[#6e6e73] hover:text-foreground dark:text-muted-foreground'"
               @click="selectCategory(null)"
             >
               <CategoryGlyph :label="t('products.allCategories')" size="xs" variant="plain" />
               {{ t('products.allCategories') }}
+              <span v-if="selectedCategory === null" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-foreground"></span>
             </button>
 
             <div v-for="group in categoryGroups" :key="group.id" class="flex items-center gap-1">
               <button
                 type="button"
-                class="flex h-9 items-center gap-2 rounded-[10px] px-4 text-[13px] font-semibold transition"
+                class="relative flex h-12 items-center gap-2 px-3 text-[13px] font-semibold transition-colors"
                 :class="isGroupActive(group)
-                  ? 'bg-[#17181a] text-white shadow-[0_8px_16px_-12px_rgba(0,0,0,0.55)] dark:bg-white dark:text-[#111]'
-                  : 'bg-white text-[#555] ring-1 ring-black/[0.05] hover:bg-[#f7f8fa] hover:text-foreground dark:bg-secondary/50 dark:text-muted-foreground dark:ring-white/10 dark:hover:bg-secondary'"
+                  ? 'text-foreground'
+                  : 'text-[#6e6e73] hover:text-foreground dark:text-muted-foreground'"
                 @click="selectCategory(group.id)"
               >
                 <CategoryGlyph :label="catName(group)" size="xs" variant="plain" />
                 {{ catName(group) }}
+                <span v-if="isGroupActive(group)" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-foreground"></span>
               </button>
               <button
                 v-if="group.children.length"
                 type="button"
-                class="grid h-9 w-9 place-items-center rounded-[10px] bg-white text-muted-foreground ring-1 ring-black/[0.05] transition hover:bg-[#f7f8fa] hover:text-foreground dark:bg-secondary/50 dark:ring-white/10 dark:hover:bg-secondary"
+                class="grid h-9 w-9 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground"
                 :aria-expanded="expandedParentIds.includes(group.id)"
                 :aria-label="catName(group)"
                 @click="toggleParentCategory(group.id)"
@@ -85,10 +87,10 @@
                 v-for="child in group.children"
                 :key="child.id"
                 type="button"
-                class="h-8 rounded-full border px-3.5 text-[12px] transition"
+                class="h-8 rounded-full px-3.5 text-[12px] transition"
                 :class="selectedCategory === child.id
-                  ? 'border-[#df3328] bg-[#fff0ed] font-semibold text-[#df3328] dark:border-[#ff8981]/40 dark:bg-[#46201d] dark:text-[#ff8981]'
-                  : 'border-transparent bg-[#f7f9fb] text-muted-foreground hover:text-foreground dark:bg-secondary/50'"
+                  ? 'bg-foreground font-semibold text-background'
+                  : 'bg-[#f5f5f7] text-muted-foreground hover:text-foreground dark:bg-secondary/60'"
                 @click="selectCategory(child.id)"
               >
                 {{ catName(child) }}
@@ -99,11 +101,11 @@
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[1340px] px-4 pb-16 pt-8">
-      <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <div v-for="i in 10" :key="i" class="overflow-hidden rounded-[15px] border border-black/[0.05] bg-card">
-          <div class="aspect-[4/3] animate-pulse bg-secondary"></div>
-          <div class="space-y-3 p-4">
+    <section class="mx-auto w-full max-w-[1440px] px-5 pb-20 pt-8 sm:px-8 lg:px-10">
+      <div v-if="loading" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div v-for="i in 8" :key="i" class="overflow-hidden rounded-[28px] bg-card shadow-[0_2px_12px_rgba(0,0,0,0.08)]">
+          <div class="aspect-[1.06/1] animate-pulse bg-secondary"></div>
+          <div class="space-y-3 px-6 pb-6 pt-5">
             <div class="h-4 w-4/5 animate-pulse rounded bg-secondary"></div>
             <div class="h-3 w-full animate-pulse rounded bg-secondary"></div>
             <div class="h-6 w-24 animate-pulse rounded bg-secondary"></div>
@@ -113,7 +115,7 @@
       </div>
 
       <template v-else-if="products.length">
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <ProductCard
             v-for="(product, idx) in products"
             :key="product.id"
@@ -134,7 +136,7 @@
         />
       </template>
 
-      <div v-else class="flex flex-col items-center gap-4 rounded-[16px] border border-dashed border-border bg-card py-24 text-center text-muted-foreground">
+      <div v-else class="flex flex-col items-center gap-4 rounded-[28px] bg-card py-24 text-center text-muted-foreground shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
         <component :is="searchQuery || selectedCategory ? SearchX : PackageOpen" class="h-11 w-11" :stroke-width="1.25" />
         <p class="text-[14px]">{{ (searchQuery || selectedCategory) ? t('products.emptyFiltered') : t('products.empty') }}</p>
         <button

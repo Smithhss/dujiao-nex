@@ -156,220 +156,185 @@
       <section v-if="showHeroSection || activeHeroProduct || bannerLoading" class="relative z-10 px-3 pb-8 pt-[52px] sm:px-4 md:pb-10">
         <div class="mx-auto w-full max-w-[1340px]">
           <div
-            class="ab-hero relative overflow-hidden rounded-[18px]"
+            class="ab-hero-stage relative h-auto overflow-hidden lg:h-[340px]"
             @touchstart="onBannerTouchStart"
             @touchend="onBannerTouchEnd"
           >
-            <div v-if="bannerLoading" class="relative flex min-h-[430px] flex-col justify-end p-6 md:min-h-[520px] md:p-14">
+            <div v-if="bannerLoading" class="ab-hero relative flex min-h-[430px] flex-col justify-end overflow-hidden rounded-[16px] p-6 lg:absolute lg:left-[10%] lg:top-0 lg:h-full lg:w-[80%] lg:min-h-0 lg:p-10">
               <div class="max-w-[560px] space-y-4">
                 <div class="h-6 w-28 rounded-full bg-white/20"></div>
-                <div class="h-12 w-4/5 rounded-xl bg-white/20 md:h-16"></div>
+                <div class="h-10 w-4/5 rounded-xl bg-white/20 md:h-12"></div>
                 <div class="h-5 w-3/4 rounded-lg bg-white/15"></div>
-                <div class="h-11 w-32 rounded-lg bg-white/20"></div>
+                <div class="h-10 w-32 rounded-lg bg-white/20"></div>
               </div>
             </div>
 
             <template v-else-if="showHeroSection">
-              <Transition name="banner-fade" mode="out-in">
-                <img v-if="heroImage" :src="heroImage" :key="heroImage" class="absolute inset-0 h-full w-full object-cover" />
-              </Transition>
-              <div class="absolute inset-0 bg-[linear-gradient(90deg,rgba(4,7,14,0.92)_0%,rgba(4,7,14,0.76)_38%,rgba(4,7,14,0.22)_72%,rgba(4,7,14,0.35)_100%)]"></div>
-              <div class="relative flex min-h-[430px] flex-col justify-between p-6 md:min-h-[520px] md:p-14">
-                <div class="flex justify-end gap-2">
-                  <button
-                    v-if="bannerCount > 1"
-                    type="button"
-                    class="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/20 text-white transition hover:bg-black/45"
-                    @click="handlePrevHeroBanner"
-                    :aria-label="t('common.previousBanner')"
-                  >
-                    <ChevronLeft class="h-4 w-4" />
-                  </button>
-                  <button
-                    v-if="bannerCount > 1"
-                    type="button"
-                    class="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/20 text-white transition hover:bg-black/45"
-                    @click="handleNextHeroBanner"
-                    :aria-label="t('common.nextBanner')"
-                  >
-                    <ChevronRight class="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div class="max-w-[650px] pb-3 md:pb-6">
-                  <span class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
-                    <span class="h-1.5 w-1.5 rounded-full bg-[#54e2a4]"></span>
-                    {{ heroBadge }}
-                  </span>
-                  <h1 class="mt-5 text-[36px] font-bold leading-[1.06] tracking-[-0.045em] text-white md:text-[58px]">
-                    {{ heroTitle }}
-                  </h1>
-                  <p class="mt-4 max-w-[560px] text-[14px] leading-[1.65] text-white/72 md:text-[17px]">
-                    {{ heroSubtitle }}
-                  </p>
-                  <div class="mt-7 flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      class="inline-flex h-11 items-center gap-2 rounded-full bg-[#54e2a4] px-6 text-[14px] font-bold text-[#0e2b20] transition hover:bg-[#6cf0b8]"
-                      @click="goToHeroLink"
-                    >
-                      {{ heroPrimaryButtonText }}
-                      <ArrowRight class="h-4 w-4" />
-                    </button>
-                    <RouterLink
-                      v-if="!hasHeroLink"
-                      to="/products"
-                      class="inline-flex h-11 items-center rounded-full border border-white/25 px-6 text-[14px] font-semibold text-white transition hover:bg-white/10"
-                    >
-                      {{ t('home.featured.viewAll') }}
-                    </RouterLink>
+              <article
+                v-for="(banner, index) in banners"
+                :key="`hero-banner-${banner.id ?? index}`"
+                class="ab-hero ab-hero-card group/card"
+                :class="{ 'is-active': isActiveHeroSlide(index) }"
+                :style="heroCardStyle(index)"
+                :aria-hidden="!isActiveHeroSlide(index)"
+                @click="activateHeroSlide(index)"
+              >
+                <img
+                  v-if="heroBannerImage(banner)"
+                  :src="heroBannerImage(banner)"
+                  :alt="getLocalizedText(banner.title) || ''"
+                  class="hero-card-art absolute inset-0 h-full w-full object-cover"
+                />
+                <span class="absolute inset-0 bg-[linear-gradient(90deg,rgba(4,7,14,0.94)_0%,rgba(4,7,14,0.78)_38%,rgba(4,7,14,0.18)_72%,rgba(4,7,14,0.34)_100%)]"></span>
+                <span class="hero-card-dim absolute inset-0"></span>
+                <div
+                  class="relative flex h-full min-h-[430px] flex-col justify-center p-6 pb-12 lg:min-h-0 lg:p-9 lg:pb-12 xl:p-10"
+                  :class="{ 'pointer-events-none': !isActiveHeroSlide(index) }"
+                >
+                  <div class="max-w-[620px]">
+                    <span class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white backdrop-blur-sm">
+                      <span class="h-1.5 w-1.5 rounded-full bg-[#54e2a4]"></span>
+                      {{ t('home.hero.badge') }}
+                    </span>
+                    <h1 class="mt-3 line-clamp-2 text-[32px] font-bold leading-[1.06] tracking-[-0.045em] text-white md:text-[38px] lg:text-[36px] xl:text-[40px]">
+                      {{ getLocalizedText(banner.title) || heroTitle }}
+                    </h1>
+                    <p class="mt-2.5 line-clamp-2 max-w-[560px] text-[13px] leading-[1.6] text-white/72 md:text-[14px]">
+                      {{ getLocalizedText(banner.subtitle) || heroSubtitle }}
+                    </p>
+                    <div v-if="isActiveHeroSlide(index)" class="mt-5 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        class="inline-flex h-10 items-center gap-2 rounded-full bg-[#54e2a4] px-5 text-[13px] font-bold text-[#0e2b20] transition hover:bg-[#6cf0b8]"
+                        @click.stop="goToHeroLink"
+                      >
+                        {{ heroPrimaryButtonText }}
+                        <ArrowRight class="h-4 w-4" />
+                      </button>
+                      <RouterLink
+                        v-if="!hasHeroLink"
+                        to="/products"
+                        class="inline-flex h-10 items-center rounded-full border border-white/25 px-5 text-[13px] font-semibold text-white transition hover:bg-white/10"
+                      >
+                        {{ t('home.featured.viewAll') }}
+                      </RouterLink>
+                    </div>
                   </div>
                 </div>
-
-                <div v-if="bannerCount > 1" class="flex items-center gap-2">
-                  <button
-                    v-for="(_, index) in banners"
-                    :key="`hero-dot-${index}`"
-                    type="button"
-                    class="h-2 rounded-full transition-all"
-                    :class="index === currentBannerIndex ? 'w-7 bg-white' : 'w-2 bg-white/40 hover:bg-white/70'"
-                    @click="selectHeroBanner(index)"
-                    :aria-label="t('common.switchBanner', { n: index + 1 })"
-                  ></button>
-                </div>
-              </div>
+              </article>
             </template>
 
-            <template v-else-if="activeHeroProduct">
-              <div class="ab-hero-glow"></div>
-              <div
-                class="relative min-h-[400px] md:min-h-[520px]"
+            <template v-else-if="featuredHeroProducts.length > 0">
+              <article
+                v-for="(product, index) in featuredHeroProducts"
+                :key="`hero-product-${product.id}`"
+                class="ab-hero ab-hero-card group/card"
+                :class="{ 'is-active': isActiveHeroSlide(index) }"
+                :style="heroCardStyle(index)"
+                :aria-hidden="!isActiveHeroSlide(index)"
+                @click="activateHeroSlide(index)"
                 @touchstart.stop="onHeroProductTouchStart"
                 @touchend.stop="onHeroProductTouchEnd"
-                @mouseenter="stopHeroProductAutoPlay"
-                @mouseleave="startHeroProductAutoPlay"
+                @mouseenter="isActiveHeroSlide(index) && stopHeroProductAutoPlay()"
+                @mouseleave="isActiveHeroSlide(index) && startHeroProductAutoPlay()"
               >
-                <Transition name="hero-product-fade" mode="out-in">
-                  <div
-                    :key="activeHeroProduct.id"
-                    class="grid min-h-[404px] items-center gap-4 p-5 pb-14 sm:gap-6 sm:p-6 sm:pb-16 md:min-h-[520px] md:grid-cols-[1.05fr_0.95fr] md:p-14 md:pb-16"
-                  >
-                    <div class="max-w-[610px]">
-                      <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
-                        <span class="h-1.5 w-1.5 rounded-full bg-[#ff6b5f] shadow-[0_0_0_4px_rgba(255,107,95,0.12)]"></span>
-                        {{ t('home.featured.title') }}
-                      </span>
-                      <h1 class="mt-4 line-clamp-2 text-[30px] font-bold leading-[1.08] tracking-[-0.045em] text-white sm:mt-5 sm:line-clamp-3 sm:text-[34px] md:text-[52px]">
-                        {{ getLocalizedText(activeHeroProduct.title) }}
-                      </h1>
-                      <p class="mt-3 line-clamp-2 max-w-[560px] text-[13px] leading-[1.65] text-white/68 sm:mt-4 sm:line-clamp-3 sm:text-[14px] md:text-[17px]">
-                        {{ getLocalizedText(activeHeroProduct.description) }}
-                      </p>
-                      <div class="mt-5 flex items-baseline gap-2 sm:mt-6">
-                        <span class="text-[25px] font-bold text-white sm:text-[28px] md:text-[34px]">{{ formatPrice(activeHeroProduct.price_amount, siteCurrency) }}</span>
-                        <span class="text-[12px] text-white/55">{{ t('products.price') }}</span>
-                      </div>
-                      <div class="mt-5 flex flex-wrap gap-2.5 sm:mt-7 sm:gap-3">
-                        <RouterLink
-                          :to="`/products/${activeHeroProduct.slug}`"
-                          class="hero-primary-cta inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-[14px] font-semibold text-[#151619] shadow-[0_12px_26px_-16px_rgba(255,255,255,0.55)] transition duration-300 hover:-translate-y-px hover:bg-white/90"
-                          style="background: #ffffff !important; color: #151619 !important"
-                        >
-                          {{ t('products.viewDetails') }}
-                          <ArrowRight class="h-4 w-4" />
-                        </RouterLink>
-                        <button
-                          type="button"
-                          class="inline-flex h-11 items-center rounded-full border border-white/25 px-6 text-[14px] font-semibold text-white transition hover:bg-white/10"
-                          @click="openQuickBuy(activeHeroProduct)"
-                        >
-                          {{ t('products.quickBuy') }}
-                        </button>
-                      </div>
+                <div class="ab-hero-glow"></div>
+                <span class="hero-card-dim absolute inset-0"></span>
+                <div
+                  class="relative grid h-full min-h-[430px] items-center gap-4 p-5 pb-12 sm:gap-6 sm:p-6 sm:pb-12 md:grid-cols-[1.12fr_0.88fr] lg:min-h-0 lg:p-8 lg:pb-12 xl:p-10"
+                  :class="{ 'pointer-events-none': !isActiveHeroSlide(index) }"
+                >
+                  <div class="max-w-[610px]">
+                    <span class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">
+                      <span class="h-1.5 w-1.5 rounded-full bg-[#ff6b5f] shadow-[0_0_0_4px_rgba(255,107,95,0.12)]"></span>
+                      {{ t('home.featured.title') }}
+                    </span>
+                    <h1 class="mt-2.5 line-clamp-2 text-[28px] font-bold leading-[1.06] tracking-[-0.045em] text-white sm:text-[30px] md:text-[34px] lg:text-[34px] xl:text-[36px]">
+                      {{ getLocalizedText(product.title) }}
+                    </h1>
+                    <p class="mt-2 line-clamp-2 max-w-[560px] text-[12.5px] leading-[1.55] text-white/68 sm:text-[13px] md:text-[13.5px] lg:line-clamp-1">
+                      {{ getLocalizedText(product.description) }}
+                    </p>
+                    <div class="mt-3 flex items-baseline gap-2">
+                      <span class="text-[24px] font-bold text-white sm:text-[26px] md:text-[28px]">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
+                      <span class="text-[11px] text-white/55">{{ t('products.price') }}</span>
                     </div>
-                    <RouterLink
-                      :to="`/products/${activeHeroProduct.slug}`"
-                      class="group/stage relative mx-auto flex h-[178px] w-full max-w-[430px] items-center justify-center sm:h-[230px] md:h-[390px]"
-                    >
-                      <span class="ab-stage-halo"></span>
-                      <span class="ab-product-plate">
-                        <img
-                          v-if="activeHeroProductImage"
-                          :src="activeHeroProductImage"
-                          :alt="getLocalizedText(activeHeroProduct.title)"
-                          class="h-full w-full object-contain p-5 transition duration-700 ease-out group-hover/stage:scale-[1.035] md:p-8"
-                        />
-                        <PackageOpen v-else class="h-24 w-24 text-[#2f3339]/25 md:h-28 md:w-28" :stroke-width="1" />
-                      </span>
-                    </RouterLink>
+                    <div v-if="isActiveHeroSlide(index)" class="mt-3.5 flex flex-wrap gap-2.5">
+                      <RouterLink
+                        :to="`/products/${product.slug}`"
+                        class="hero-primary-cta inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[13px] font-semibold text-[#151619] shadow-[0_12px_26px_-16px_rgba(255,255,255,0.55)] transition duration-300 hover:-translate-y-px hover:bg-white/90"
+                        style="background: #ffffff !important; color: #151619 !important"
+                      >
+                        {{ t('products.viewDetails') }}
+                        <ArrowRight class="h-4 w-4" />
+                      </RouterLink>
+                      <button
+                        type="button"
+                        class="inline-flex h-10 items-center rounded-full border border-white/25 px-5 text-[13px] font-semibold text-white transition hover:bg-white/10"
+                        @click.stop="openQuickBuy(product)"
+                      >
+                        {{ t('products.quickBuy') }}
+                      </button>
+                    </div>
                   </div>
-                </Transition>
-
-                <div
-                  v-if="featuredHeroProducts.length > 1"
-                  class="absolute right-5 top-5 flex items-center gap-2 md:right-9 md:top-7"
-                >
-                  <span class="mr-1 hidden text-[10px] font-semibold tabular-nums tracking-[0.18em] text-white/38 sm:block">
-                    {{ String(activeHeroProductIndex + 1).padStart(2, '0') }} / {{ String(featuredHeroProducts.length).padStart(2, '0') }}
-                  </span>
-                  <button
-                    type="button"
-                    class="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/20 text-white backdrop-blur-sm transition hover:bg-black/45"
-                    @click="handlePrevHeroProduct"
-                    :aria-label="t('common.previousBanner')"
+                  <div
+                    class="group/stage relative mx-auto flex h-[170px] w-full max-w-[360px] cursor-pointer items-center justify-center sm:h-[210px] lg:h-[220px] xl:h-[240px]"
+                    :class="{ 'cursor-default': !isActiveHeroSlide(index) }"
+                    @click.stop="isActiveHeroSlide(index) && goToProduct(product.slug)"
                   >
-                    <ChevronLeft class="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    class="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/20 text-white backdrop-blur-sm transition hover:bg-black/45"
-                    @click="handleNextHeroProduct"
-                    :aria-label="t('common.nextBanner')"
-                  >
-                    <ChevronRight class="h-4 w-4" />
-                  </button>
+                    <span class="ab-stage-halo"></span>
+                    <span class="ab-product-plate">
+                      <img
+                        v-if="heroProductImage(product)"
+                        :src="heroProductImage(product)"
+                        :alt="getLocalizedText(product.title)"
+                        class="h-full w-full object-contain p-4 transition duration-700 ease-out group-hover/stage:scale-[1.035] md:p-6"
+                      />
+                      <PackageOpen v-else class="h-20 w-20 text-[#2f3339]/25 md:h-24 md:w-24" :stroke-width="1" />
+                    </span>
+                  </div>
                 </div>
-
-                <div
-                  v-if="featuredHeroProducts.length > 1"
-                  class="absolute bottom-5 left-6 flex items-center gap-2 md:bottom-6 md:left-14"
-                >
-                  <button
-                    v-for="(product, index) in featuredHeroProducts"
-                    :key="`hero-product-dot-${product.id}`"
-                    type="button"
-                    class="h-1.5 rounded-full transition-all duration-300"
-                    :class="index === activeHeroProductIndex ? 'w-7 bg-white' : 'w-1.5 bg-white/35 hover:bg-white/65'"
-                    @click="selectHeroProduct(index)"
-                    :aria-label="t('common.switchBanner', { n: index + 1 })"
-                  ></button>
-                </div>
-              </div>
+              </article>
             </template>
+
+            <div v-if="activeHeroSlideCount > 1" class="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2">
+              <button
+                v-for="(_, index) in activeHeroSlideCount"
+                :key="`hero-slide-dot-${index}`"
+                type="button"
+                class="h-2 rounded-full transition-all duration-300"
+                :class="index === activeHeroSlideIndex ? 'w-6 bg-[#df3328]' : 'w-2 bg-white/55 hover:bg-white/80'"
+                @click.stop="selectHeroSlide(index)"
+                :aria-label="t('common.switchBanner', { n: index + 1 })"
+              ></button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section v-if="platformTiles.length > 0" class="relative z-10 bg-background pb-2 pt-5 md:pt-6">
-        <div class="mx-auto grid w-full max-w-[820px] grid-cols-3 gap-2 px-4 sm:gap-3">
+      <section
+        v-if="platformTiles.length > 0"
+        class="relative z-10 mt-5 border-y border-black/[0.055] bg-white dark:border-white/10 dark:bg-card md:mt-6"
+      >
+        <div class="mx-auto grid w-full max-w-[980px] grid-cols-5 px-3 sm:px-5">
           <RouterLink
             v-for="tile in platformTiles"
             :key="tile.key"
             :to="tile.to"
-            class="group flex min-w-0 flex-col items-center gap-2 rounded-[15px] border border-black/[0.05] bg-card px-2 py-3 text-center shadow-[0_12px_28px_-26px_rgba(0,0,0,0.4)] transition duration-300 hover:-translate-y-0.5 hover:border-black/[0.09] hover:shadow-[0_18px_32px_-24px_rgba(0,0,0,0.38)] dark:border-white/10 dark:hover:border-white/15 sm:flex-row sm:gap-3 sm:px-4 sm:py-3.5 sm:text-left"
+            class="group flex min-w-0 flex-col items-center justify-center gap-2.5 px-1 py-4 text-center transition-colors duration-300 hover:bg-black/[0.025] dark:hover:bg-white/[0.035] sm:gap-3 sm:py-5"
           >
             <CategoryGlyph
               :label="tile.label"
+              :image="tile.image || undefined"
               size="sm"
-              class="transition duration-300 group-hover:scale-[1.04]"
+              class="transition duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-[1.06]"
             />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-[11px] font-semibold text-foreground sm:text-[13px]">{{ tile.label }}</span>
-              <span class="mt-0.5 hidden truncate text-[11px] text-muted-foreground dark:text-white/60 sm:block">
-                {{ tile.count > 0 ? t('home.categories.count', { count: tile.count }) : t('home.categories.comingSoon') }}
-              </span>
+            <span class="w-full truncate text-[11px] font-medium tracking-[-0.01em] text-foreground sm:text-[12.5px]">
+              {{ tile.label }}
             </span>
-            <ArrowUpRight class="hidden h-4 w-4 flex-none text-muted-foreground/45 transition duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground sm:block" />
+            <span class="sr-only">
+              {{ tile.count > 0 ? t('home.categories.count', { count: tile.count }) : t('home.categories.comingSoon') }}
+            </span>
           </RouterLink>
         </div>
       </section>
@@ -574,7 +539,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -634,10 +599,6 @@ const homeCategoryMap = computed(() => createCategoryMap(homeCategories.value))
 const featuredHeroProducts = computed(() => products.value.slice(0, 5))
 const activeHeroProductIndex = ref(0)
 const activeHeroProduct = computed(() => featuredHeroProducts.value[activeHeroProductIndex.value] ?? null)
-const activeHeroProductImage = computed(() => {
-  if (!activeHeroProduct.value) return ''
-  return getFirstImageUrl(activeHeroProduct.value.images) || getImageUrl(activeHeroProduct.value.category?.icon)
-})
 const trendingProducts = computed(() => products.value.slice(0, 5))
 
 const categoryMatches = (product: any, groupId: number) => {
@@ -669,12 +630,14 @@ const platformTiles = computed(() => {
       label: t('products.allCategories'),
       to: '/products',
       count: products.value.length,
+      image: '',
     },
     ...homeCategoryStats.value.map((stat) => ({
       key: `category-${stat.group.id}`,
       label: catName(stat.group),
       to: `/categories/${stat.group.slug}`,
       count: stat.count,
+      image: getImageUrl(stat.group.icon),
     })),
   ]
   return tiles.slice(0, 8)
@@ -780,6 +743,53 @@ const handlePrevHeroProduct = () => {
 const selectHeroProduct = (index: number) => {
   goToHeroProduct(index)
   startHeroProductAutoPlay()
+}
+
+const activeHeroSlideCount = computed(() => (
+  showHeroSection.value ? bannerCount.value : featuredHeroProducts.value.length
+))
+const activeHeroSlideIndex = computed(() => (
+  showHeroSection.value ? currentBannerIndex.value : activeHeroProductIndex.value
+))
+const heroSlideOffset = (index: number) => {
+  const total = activeHeroSlideCount.value
+  if (total <= 0) return 0
+  let offset = (index - activeHeroSlideIndex.value + total) % total
+  if (offset > total / 2) offset -= total
+  return offset
+}
+const isActiveHeroSlide = (index: number) => heroSlideOffset(index) === 0
+const heroCardStyle = (index: number): CSSProperties => {
+  const offset = heroSlideOffset(index)
+  if (offset === 0) {
+    return { left: '10%', top: '0', width: '80%', height: '100%', opacity: '1', zIndex: '3', pointerEvents: 'auto' }
+  }
+  if (offset === -1) {
+    return { left: '0', top: '9.5%', width: '64.9412%', height: '81%', opacity: '1', zIndex: '1', pointerEvents: 'auto' }
+  }
+  if (offset === 1) {
+    return { left: '35.0588%', top: '9.5%', width: '64.9412%', height: '81%', opacity: '1', zIndex: '1', pointerEvents: 'auto' }
+  }
+  return { left: '10%', top: '0', width: '80%', height: '100%', opacity: '0', zIndex: '0', pointerEvents: 'none' }
+}
+const activateHeroSlide = (index: number) => {
+  if (index === activeHeroSlideIndex.value) return
+  selectHeroSlide(index)
+}
+const selectHeroSlide = (index: number) => {
+  if (showHeroSection.value) selectHeroBanner(index)
+  else selectHeroProduct(index)
+}
+
+const heroBannerImage = (banner: any) => {
+  if (!banner) return ''
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768
+  return getImageUrl((isMobile && banner.mobile_image) || banner.image || banner.mobile_image || '')
+}
+
+const heroProductImage = (product: any) => {
+  if (!product) return ''
+  return getFirstImageUrl(product.images) || getImageUrl(product.category?.icon)
 }
 
 const onHeroProductTouchStart = (event: TouchEvent) => {
@@ -929,6 +939,45 @@ onUnmounted(() => {
     linear-gradient(112deg, #090a0d 0%, #12141a 54%, #1a1d24 100%);
 }
 
+.ab-hero-card {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 20px 54px -34px rgba(0, 0, 0, 0.58);
+  will-change: left, top, width, height, opacity;
+  transition:
+    left 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    top 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    width 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    height 580ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 340ms ease,
+    box-shadow 580ms ease;
+}
+
+.ab-hero-card.is-active {
+  box-shadow: 0 30px 74px -34px rgba(0, 0, 0, 0.78);
+}
+
+.hero-card-art {
+  opacity: 0.72;
+  transition: opacity 420ms ease;
+}
+
+.ab-hero-card.is-active .hero-card-art {
+  opacity: 1;
+}
+
+.hero-card-dim {
+  background: rgba(4, 7, 14, 0.24);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.ab-hero-card.is-active .hero-card-dim {
+  opacity: 0;
+}
+
 .ab-hero::before {
   position: absolute;
   inset: 0;
@@ -977,7 +1026,7 @@ onUnmounted(() => {
 .ab-product-plate {
   position: relative;
   display: flex;
-  width: min(72%, 300px);
+  width: min(52%, 168px);
   aspect-ratio: 1;
   align-items: center;
   justify-content: center;
@@ -1050,6 +1099,43 @@ onUnmounted(() => {
   .ab-product-plate {
     width: min(52%, 168px);
     border-radius: 24px;
+  }
+}
+
+@media (min-width: 640px) {
+  .ab-product-plate {
+    width: min(58%, 195px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .ab-product-plate {
+    width: 205px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .ab-product-plate {
+    width: 220px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .ab-hero-card {
+    position: absolute;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 430px;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .ab-hero-card.is-active {
+    position: relative;
+    opacity: 1 !important;
+    pointer-events: auto !important;
   }
 }
 </style>
