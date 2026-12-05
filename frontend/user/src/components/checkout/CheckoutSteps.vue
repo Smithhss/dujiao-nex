@@ -1,33 +1,39 @@
 <template>
   <ol
-    class="rounded-2xl border bg-card/80 p-4 backdrop-blur flex items-center list-none"
+    class="flex list-none items-center gap-2"
     :aria-label="t('checkoutSteps.label')"
   >
     <template v-for="(step, idx) in steps" :key="step.key">
       <li
-        class="flex items-center gap-2"
+        class="flex min-w-0 items-center gap-2.5"
         :class="idx === 0 ? '' : 'flex-1'"
         :aria-current="step.status === 'current' ? 'step' : undefined"
       >
-        <div
-          v-if="idx > 0"
-          aria-hidden="true"
-          class="flex-1 h-0.5 rounded-full transition-colors"
-          :class="step.status !== 'upcoming' ? 'bg-primary' : 'bg-muted'"
-        ></div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex min-w-0 flex-1 items-center gap-2.5">
+          <div
+            v-if="idx > 0"
+            aria-hidden="true"
+            class="h-px flex-1 rounded-full transition-colors"
+            :class="step.status !== 'upcoming' ? 'bg-foreground/55' : 'bg-black/10 dark:bg-white/10'"
+          ></div>
           <span
-            class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors"
-            :class="step.status !== 'upcoming'
-              ? 'bg-primary text-primary-foreground border-transparent'
-              : 'border-border text-muted-foreground'"
+            class="grid h-6 w-6 flex-none place-items-center rounded-full border text-[11px] font-semibold transition-colors"
+            :class="step.status === 'current'
+              ? 'border-foreground bg-foreground text-background'
+              : step.status === 'done'
+                ? 'border-foreground/20 bg-foreground/10 text-foreground'
+                : 'border-black/10 text-muted-foreground dark:border-white/15'"
           >
-            <Check v-if="step.status === 'done'" class="w-3.5 h-3.5" :stroke-width="3" />
+            <Check v-if="step.status === 'done'" class="h-3 w-3" :stroke-width="2.4" />
             <span v-else>{{ idx + 1 }}</span>
           </span>
           <span
-            class="text-sm font-medium hidden sm:inline"
-            :class="step.status !== 'upcoming' ? 'text-foreground' : 'text-muted-foreground'"
+            class="inline truncate text-[11.5px] font-medium sm:text-[12.5px]"
+            :class="step.status === 'current'
+              ? 'text-foreground'
+              : step.status === 'done'
+                ? 'text-foreground/70'
+                : 'text-muted-foreground'"
           >
             {{ step.label }}
           </span>
