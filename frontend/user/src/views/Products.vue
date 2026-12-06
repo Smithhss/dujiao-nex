@@ -38,69 +38,116 @@
       </div>
     </section>
 
-    <section class="bg-card dark:bg-card">
-      <div class="mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-10">
-        <nav class="overflow-x-auto border-b border-black/[0.08] dark:border-white/10" :aria-label="t('products.categories')">
-          <div class="flex min-w-max items-center gap-1">
-            <button
-              type="button"
-              class="relative flex h-11 items-center px-3 text-[12.5px] font-semibold tracking-[-0.01em] transition-colors"
-              :class="selectedCategory === null
-                ? 'text-foreground'
-                : 'text-[#6e6e73] hover:text-foreground dark:text-muted-foreground'"
-              @click="selectCategory(null)"
-            >
-              {{ t('products.allCategories') }}
-              <span v-if="selectedCategory === null" class="absolute inset-x-3 bottom-0 h-px rounded-full bg-foreground"></span>
-            </button>
+    <section class="mx-auto w-full max-w-[1440px] px-5 pb-20 pt-7 sm:px-8 lg:px-10">
+      <div class="grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] xl:gap-8">
+        <aside class="hidden lg:block">
+          <div class="sticky top-[68px] overflow-hidden rounded-[22px] border border-black/[0.055] bg-card/92 shadow-[0_24px_60px_-52px_rgba(0,0,0,0.42)] backdrop-blur-xl dark:border-white/10">
+            <div class="border-b border-black/[0.055] px-4 py-4 dark:border-white/10">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                {{ t('products.marketKicker') }}
+              </p>
+              <p class="mt-1 text-[17px] font-semibold tracking-[-0.035em] text-foreground">
+                {{ t('products.categories') }}
+              </p>
+            </div>
 
-            <div v-for="group in categoryGroups" :key="group.id" class="flex items-center gap-1">
+            <nav class="space-y-1 p-2" :aria-label="t('products.categories')">
               <button
                 type="button"
-                class="relative flex h-11 items-center px-3 text-[12.5px] font-semibold tracking-[-0.01em] transition-colors"
-                :class="isGroupActive(group)
-                  ? 'text-foreground'
-                  : 'text-[#6e6e73] hover:text-foreground dark:text-muted-foreground'"
-                @click="selectCategory(group.id)"
+                class="group flex min-h-[46px] w-full items-center gap-2.5 rounded-[13px] px-2.5 text-left text-[13px] font-semibold transition-all duration-300"
+                :class="selectedCategory === null
+                  ? 'bg-[#1d1d1f] text-white shadow-[0_12px_24px_-20px_rgba(0,0,0,0.8)]'
+                  : 'text-foreground/72 hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.055]'"
+                @click="selectCategory(null)"
               >
-                {{ catName(group) }}
-                <span v-if="isGroupActive(group)" class="absolute inset-x-3 bottom-0 h-px rounded-full bg-foreground"></span>
+                <CategoryGlyph :label="t('products.allCategories')" size="xs" />
+                <span class="min-w-0 flex-1 truncate">{{ t('products.allCategories') }}</span>
               </button>
-              <button
-                v-if="group.children.length"
-                type="button"
-                class="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-                :aria-expanded="expandedParentIds.includes(group.id)"
-                :aria-label="catName(group)"
-                @click="toggleParentCategory(group.id)"
-              >
-                <ChevronDown class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-180': expandedParentIds.includes(group.id) }" />
-              </button>
+
+              <div v-for="group in categoryGroups" :key="group.id">
+                <button
+                  type="button"
+                  class="group flex min-h-[46px] w-full items-center gap-2.5 rounded-[13px] px-2.5 text-left text-[13px] font-semibold transition-all duration-300"
+                  :class="selectedCategory === group.id
+                    ? 'bg-[#1d1d1f] text-white shadow-[0_12px_24px_-20px_rgba(0,0,0,0.8)]'
+                    : isGroupActive(group)
+                      ? 'bg-black/[0.045] text-foreground dark:bg-white/[0.065]'
+                      : 'text-foreground/72 hover:bg-black/[0.035] hover:text-foreground dark:hover:bg-white/[0.055]'"
+                  @click="selectCategory(group.id)"
+                >
+                  <CategoryGlyph :label="catName(group)" size="xs" />
+                  <span class="min-w-0 flex-1 truncate">{{ catName(group) }}</span>
+                  <span
+                    v-if="selectedCategory === group.id"
+                    class="h-1.5 w-1.5 rounded-full bg-white/70"
+                    aria-hidden="true"
+                  ></span>
+                </button>
+
+                <div
+                  v-if="group.children.length"
+                  class="mt-1 space-y-0.5 border-l border-black/[0.07] pl-3 dark:border-white/10"
+                >
+                  <button
+                    v-for="child in group.children"
+                    :key="child.id"
+                    type="button"
+                    class="flex min-h-[38px] w-full items-center gap-2 rounded-[10px] px-2.5 text-left text-[12px] font-medium transition-colors"
+                    :class="selectedCategory === child.id
+                      ? 'bg-[#1d1d1f] text-white'
+                      : 'text-muted-foreground hover:bg-black/[0.03] hover:text-foreground dark:hover:bg-white/[0.05]'"
+                    @click="selectCategory(child.id)"
+                  >
+                    <span class="h-1.5 w-1.5 rounded-full bg-current opacity-45"></span>
+                    <span class="truncate">{{ catName(child) }}</span>
+                  </button>
+                </div>
+              </div>
+            </nav>
+          </div>
+        </aside>
+
+        <main class="min-w-0">
+          <div class="mb-4 lg:hidden">
+            <div class="mb-2 flex items-center justify-between gap-3 px-1">
+              <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                {{ t('products.categories') }}
+              </p>
+              <p class="truncate text-[12px] font-semibold text-foreground">
+                {{ selectedCategoryName || t('products.allCategories') }}
+              </p>
+            </div>
+            <div class="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div class="flex min-w-max gap-2">
+                <button
+                  type="button"
+                  class="inline-flex h-10 items-center gap-2 rounded-full border px-3 text-[12px] font-semibold transition-all duration-300"
+                  :class="selectedCategory === null
+                    ? 'border-transparent bg-[#1d1d1f] text-white'
+                    : 'border-black/[0.07] bg-card text-foreground/70 dark:border-white/10'"
+                  @click="selectCategory(null)"
+                >
+                  <CategoryGlyph :label="t('products.allCategories')" size="xs" />
+                  {{ t('products.allCategories') }}
+                </button>
+                <button
+                  v-for="group in categoryGroups"
+                  :key="`mobile-${group.id}`"
+                  type="button"
+                  class="inline-flex h-10 items-center gap-2 rounded-full border px-3 text-[12px] font-semibold transition-all duration-300"
+                  :class="isGroupActive(group)
+                    ? 'border-transparent bg-[#1d1d1f] text-white'
+                    : 'border-black/[0.07] bg-card text-foreground/70 dark:border-white/10'"
+                  @click="selectCategory(group.id)"
+                >
+                  <CategoryGlyph :label="catName(group)" size="xs" />
+                  {{ catName(group) }}
+                </button>
+              </div>
             </div>
           </div>
 
-          <div v-if="expandedGroups.length" class="mt-2.5 flex flex-wrap gap-1.5 pb-3">
-            <template v-for="group in expandedGroups" :key="`children-${group.id}`">
-              <button
-                v-for="child in group.children"
-                :key="child.id"
-                type="button"
-                class="h-7 rounded-full px-3 text-[11.5px] transition"
-                :class="selectedCategory === child.id
-                  ? 'bg-foreground font-semibold text-background'
-                  : 'bg-[#f5f5f7] text-muted-foreground hover:text-foreground dark:bg-secondary/60'"
-                @click="selectCategory(child.id)"
-              >
-                {{ catName(child) }}
-              </button>
-            </template>
-          </div>
-        </nav>
-      </div>
-    </section>
-
-    <section class="mx-auto w-full max-w-[1440px] px-5 pb-20 pt-7 sm:px-8 lg:px-10">
-      <div v-if="loading" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5">
+      <div v-if="loading" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 xl:gap-5">
         <div v-for="i in 8" :key="i" class="overflow-hidden rounded-[18px] bg-card ring-1 ring-black/[0.04] dark:ring-white/[0.06] sm:rounded-[24px]">
           <div class="aspect-[1.06/1] animate-pulse bg-secondary sm:aspect-[1.14/1]"></div>
           <div class="space-y-2.5 px-3.5 pb-4 pt-3 sm:space-y-3 sm:px-6 sm:pb-6 sm:pt-4">
@@ -116,7 +163,7 @@
       </div>
 
       <template v-else-if="products.length">
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4 xl:gap-5">
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 xl:gap-5">
           <ProductCard
             v-for="(product, idx) in products"
             :key="product.id"
@@ -151,6 +198,8 @@
           {{ t('products.clearFilters') }}
         </button>
       </div>
+        </main>
+      </div>
     </section>
 
     <ProductQuickBuy
@@ -166,7 +215,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
+import { PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
 import { useProductList } from '../composables/useProductList'
 import { usePageSeo } from '../composables/usePageSeo'
 import { useLocalized } from '../composables/useProduct'
@@ -174,6 +223,7 @@ import type { PublicCategory } from '../utils/category'
 import ProductCard from '../components/ProductCard.vue'
 import ProductQuickBuy from '../components/ProductQuickBuy.vue'
 import PaginationNav from '../components/PaginationNav.vue'
+import CategoryGlyph from '../components/storefront/CategoryGlyph.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -192,11 +242,9 @@ const {
   searchQuery,
   currentPage,
   totalPages,
-  expandedParentIds,
   categoryGroups,
   categoryMap,
   selectCategory,
-  toggleParentCategory,
   changePage,
   clearSearch,
   onSearch,
@@ -221,8 +269,6 @@ const pageTitle = computed(() => {
   }
   return t('products.marketTitle')
 })
-
-const expandedGroups = computed(() => categoryGroups.value.filter((group) => expandedParentIds.value.includes(group.id)))
 
 const isGroupActive = (group: PublicCategory & { children: PublicCategory[] }) => {
   if (selectedCategory.value === group.id) return true

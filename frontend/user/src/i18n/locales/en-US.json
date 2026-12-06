@@ -1777,6 +1777,7 @@
   "guestOrders": {
     "title": "Guest Order Lookup",
     "subtitle": "Enter email and order password to view orders",
+    "noAccountRequired": "No account required",
     "emailPlaceholder": "Email",
     "passwordPlaceholder": "Order password",
     "orderNoPlaceholder": "Order No (optional)",

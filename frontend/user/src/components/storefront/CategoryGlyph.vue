@@ -47,7 +47,7 @@ const BRAND_PATHS = {
 const props = withDefaults(defineProps<{
   label?: string
   image?: string
-  size?: 'xs' | 'sm' | 'md' | 'lg'
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
   variant?: 'tile' | 'plain'
 }>(), {
   label: '',
@@ -103,6 +103,7 @@ const shellClass = computed(() => {
     sm: 'h-10 w-10 rounded-[11px]',
     md: 'h-[56px] w-[56px] rounded-[16px]',
     lg: 'h-20 w-20 rounded-[21px]',
+    xl: 'h-28 w-28 rounded-[28px] sm:h-36 sm:w-36 sm:rounded-[34px]',
   }
   const tones: Record<string, string> = {
     neutral: 'bg-[linear-gradient(150deg,#f7f8fa,#eceff3)] text-[#2a2d31] ring-black/[0.06] dark:bg-[linear-gradient(150deg,#2b2d31,#202226)] dark:text-white/85 dark:ring-white/10',
@@ -125,6 +126,7 @@ const iconClass = computed(() => ({
   sm: 'h-5 w-5',
   md: 'h-[25px] w-[25px]',
   lg: 'h-8 w-8',
+  xl: 'h-14 w-14 sm:h-[72px] sm:w-[72px]',
 }[props.size]))
 
 const imagePaddingClass = computed(() => ({
@@ -132,5 +134,6 @@ const imagePaddingClass = computed(() => ({
   sm: 'p-1.5',
   md: 'p-2.5',
   lg: 'p-3.5',
+  xl: 'p-4',
 }[props.size]))
 </script>

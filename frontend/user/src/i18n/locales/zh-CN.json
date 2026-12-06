@@ -1730,6 +1730,7 @@
   "guestOrders": {
     "title": "游客订单查询",
     "subtitle": "输入邮箱与订单密码查看历史订单",
+    "noAccountRequired": "无需账号",
     "emailPlaceholder": "邮箱",
     "passwordPlaceholder": "订单密码",
     "orderNoPlaceholder": "订单号（可选）",
