@@ -36,6 +36,19 @@ import (
 type ListFilter = procurementcontract.ListFilter
 type ProcurementOrder = procurementdomain.Order
 
+type fakeProcurementEnqueuer struct {
+	submitDelays []time.Duration
+}
+
+func (f *fakeProcurementEnqueuer) EnqueueSubmit(_ uint, delay time.Duration) error {
+	f.submitDelays = append(f.submitDelays, delay)
+	return nil
+}
+
+func (f *fakeProcurementEnqueuer) EnqueuePoll(_ uint, _ time.Duration) error {
+	return nil
+}
+
 var (
 	ErrExists = procurementcontract.ErrExists
 )
@@ -119,16 +132,21 @@ func createTestProcurementOrder(t *testing.T, db *gorm.DB, connID, localOrderID 
 	return order
 }
 
-func newTestProcurementService(db *gorm.DB, connections *siteconnectionapp.Service) *procurementapp.Service {
+func newTestProcurementService(db *gorm.DB, connections *siteconnectionapp.Service, queues ...procurementcontract.Enqueuer) *procurementapp.Service {
 	// Unit fixtures create connections directly and never run the ping flow.
 	_ = db.Model(&siteconnectiondomain.Connection{}).Where("1 = 1").Update("status", "active").Error
 	orders := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
+	var queue procurementcontract.Enqueuer
+	if len(queues) > 0 {
+		queue = queues[0]
+	}
 	return procurementapp.NewService(procurementapp.Options{
 		Repository:      procurementgormstore.New(db),
 		Orders:          procurementorder.New(orders),
 		ProductMappings: procurementmapping.NewProducts(mappinggormstore.NewMappingStore(db)),
 		SKUMappings:     procurementmapping.NewSKUs(mappinggormstore.NewSKUMappingStore(db)),
 		Connections:     procurementupstream.New(connections),
+		Queue:           queue,
 		OrderLifecycle:  procurementgormstore.NewLifecycle(db, nil, nil, config.EmailConfig{}),
 	})
 }

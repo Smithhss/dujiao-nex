@@ -188,3 +188,83 @@ func TestAdapterSharesPackageLevelLimiter(t *testing.T) {
 		t.Fatalf("被限速时不应发出请求，实际发出 %d 次", got)
 	}
 }
+
+func TestIsUpstreamAuthErrorClassifiesByErrorCode(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"401", &UpstreamHTTPError{Status: http.StatusUnauthorized, Code: "authentication_failed"}, true},
+		{"403 authentication_failed", &UpstreamHTTPError{Status: http.StatusForbidden, Code: "authentication_failed"}, true},
+		{"403 legacy empty code", &UpstreamHTTPError{Status: http.StatusForbidden}, true},
+		{"403 member level", &UpstreamHTTPError{Status: http.StatusForbidden, Code: "member_level_required"}, false},
+		{"403 wallet disabled", &UpstreamHTTPError{Status: http.StatusForbidden, Code: "wallet_order_not_enabled"}, false},
+		{"403 credential paused", &UpstreamHTTPError{Status: http.StatusForbidden, Code: "credential_paused"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsUpstreamAuthError(tc.err); got != tc.want {
+				t.Fatalf("IsUpstreamAuthError(%+v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestListProductsParsesRetryAfter(t *testing.T) {
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error_code":"rate_limited","error_message":"too many"}`))
+	})
+	defer closeFn()
+
+	_, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1})
+	if err == nil {
+		t.Fatal("期望返回错误")
+	}
+	var upstreamErr *UpstreamHTTPError
+	if !errors.As(err, &upstreamErr) {
+		t.Fatalf("期望得到 UpstreamHTTPError，实际 %T: %v", err, err)
+	}
+	if upstreamErr.Status != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want 429", upstreamErr.Status)
+	}
+	if upstreamErr.RetryAfter != 3*time.Second {
+		t.Fatalf("RetryAfter = %s, want 3s", upstreamErr.RetryAfter)
+	}
+	if IsUpstreamAuthError(err) {
+		t.Fatalf("429 不应被识别为鉴权失败: %v", err)
+	}
+}
+
+func TestGetOrderPreservesNonAuthForbiddenCode(t *testing.T) {
+	adapter, closeFn := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code":"member_level_required","error_message":"members only"}`))
+	})
+	defer closeFn()
+
+	_, err := adapter.GetOrder(context.Background(), 1)
+	if err == nil {
+		t.Fatal("期望返回错误")
+	}
+	if IsUpstreamAuthError(err) {
+		t.Fatalf("member_level_required 不应触发鉴权失败: %v", err)
+	}
+	var upstreamErr *UpstreamHTTPError
+	if !errors.As(err, &upstreamErr) {
+		t.Fatalf("期望得到 UpstreamHTTPError，实际 %T: %v", err, err)
+	}
+	if upstreamErr.Code != "member_level_required" {
+		t.Fatalf("code = %q, want member_level_required", upstreamErr.Code)
+	}
+}
+
+func TestParseRetryAfterHTTPDate(t *testing.T) {
+	target := time.Now().Add(5 * time.Second).UTC().Truncate(time.Second)
+	delay := parseRetryAfter(target.Format(http.TimeFormat))
+	if delay < 3*time.Second || delay > 6*time.Second {
+		t.Fatalf("HTTP 日期 Retry-After 解析异常: %s", delay)
+	}
+}

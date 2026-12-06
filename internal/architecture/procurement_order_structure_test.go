@@ -34,7 +34,7 @@ func TestProcurementUsesCompleteVerticalLayout(t *testing.T) {
 	assertDirectoryGoFileBudget(t, orderReaderRoot, 1)
 	assertDirectoryGoFileBudget(t, mappingReaderRoot, 1)
 	assertDirectoryGoFileBudget(t, upstreamGatewayRoot, 1)
-	assertDirectoryGoFileBudget(t, queueAdapterRoot, 1)
+	assertDirectoryGoFileBudget(t, queueAdapterRoot, 2)
 	assertDirectoryGoFileBudget(t, notificationAdapterRoot, 1)
 	assertDirectoryGoFileBudget(t, transportRoot, 2)
 	assertDirectoryGoFileBudget(t, integrationTestRoot, 6)

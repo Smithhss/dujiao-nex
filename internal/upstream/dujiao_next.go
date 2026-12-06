@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,7 +25,10 @@ import (
 // 上游协议要求：这类错误必须暂停自动调用并告警，禁止自动重试。
 var ErrUpstreamAuthFailed = errors.New("upstream auth failed")
 
-// IsUpstreamAuthError 判断错误是否属于上游鉴权失败（401/403）。
+// IsUpstreamAuthError 判断错误是否属于上游鉴权失败。
+// 401 全部属于鉴权失败；403 只有 authentication_failed（或无 error_code 的旧版响应）
+// 属于鉴权失败，wallet_order_not_enabled / member_level_required / credential_paused
+// 等业务错误不能触发停用整个连接。
 func IsUpstreamAuthError(err error) bool {
 	if err == nil {
 		return false
@@ -32,26 +36,42 @@ func IsUpstreamAuthError(err error) bool {
 	if errors.Is(err, ErrUpstreamAuthFailed) {
 		return true
 	}
-	var ue *upstreamHTTPError
+	var ue *UpstreamHTTPError
 	if errors.As(err, &ue) {
-		return ue.Status == http.StatusUnauthorized || ue.Status == http.StatusForbidden
+		return isUpstreamAuthStatus(ue.Status, ue.Code)
 	}
 	return false
 }
 
-// upstreamHTTPError 上游返回非 200 时的结构化错误
+func isUpstreamAuthStatus(status int, code string) bool {
+	if status == http.StatusUnauthorized {
+		return true
+	}
+	if status != http.StatusForbidden {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "", "authentication_failed":
+		return true
+	default:
+		return false
+	}
+}
+
+// UpstreamHTTPError 上游返回非 200 时的结构化错误
 // maxUpstreamErrorMessageLength 限制进入日志/订单错误信息的消息长度。
 const maxUpstreamErrorMessageLength = 200
 
-// upstreamHTTPError 保存上游非 200 响应的状态与结构化错误字段。
+// UpstreamHTTPError 保存上游非 200 响应的状态与结构化错误字段。
 // 注意：**不保存原始响应体**，避免卡密等敏感内容经错误信息落库或进日志（上游文档 §8）。
-type upstreamHTTPError struct {
-	Status  int
-	Code    string
-	Message string
+type UpstreamHTTPError struct {
+	Status     int
+	Code       string
+	Message    string
+	RetryAfter time.Duration
 }
 
-func (e *upstreamHTTPError) Error() string {
+func (e *UpstreamHTTPError) Error() string {
 	message := sanitizeUpstreamMessage(e.Message)
 	switch {
 	case e.Code != "" && message != "":
@@ -65,6 +85,13 @@ func (e *upstreamHTTPError) Error() string {
 	}
 }
 
+func (e *UpstreamHTTPError) Unwrap() error {
+	if isUpstreamAuthStatus(e.Status, e.Code) {
+		return ErrUpstreamAuthFailed
+	}
+	return nil
+}
+
 // sanitizeUpstreamMessage 去空白并按字符截断，避免超长或异常内容进入日志/订单错误信息。
 func sanitizeUpstreamMessage(value string) string {
 	trimmed := strings.TrimSpace(value)
@@ -75,9 +102,9 @@ func sanitizeUpstreamMessage(value string) string {
 	return string(runes[:maxUpstreamErrorMessageLength]) + "..."
 }
 
-// extractUpstreamErrorCode 从错误链中提取 upstreamHTTPError.Code
+// extractUpstreamErrorCode 从错误链中提取 UpstreamHTTPError.Code
 func extractUpstreamErrorCode(err error) string {
-	var ue *upstreamHTTPError
+	var ue *UpstreamHTTPError
 	if errors.As(err, &ue) {
 		return ue.Code
 	}
@@ -143,7 +170,7 @@ func (a *DujiaoNextAdapter) ListCategories(ctx context.Context) (*CategoryListRe
 	}
 	if err := a.doRequest(ctx, http.MethodGet, "/api/v1/upstream/categories", nil, &result); err != nil {
 		// 旧版上游不支持分类 API，返回空列表
-		var ue *upstreamHTTPError
+		var ue *UpstreamHTTPError
 		if errors.As(err, &ue) && ue.Status == http.StatusNotFound {
 			return &CategoryListResult{Supported: false, Categories: []UpstreamCategory{}}, nil
 		}
@@ -366,13 +393,16 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 		}
 		_ = json.Unmarshal(respBody, &errPayload)
 
-		upstreamErr := &upstreamHTTPError{
+		upstreamErr := &UpstreamHTTPError{
 			Status:  resp.StatusCode,
 			Code:    errPayload.ErrorCode,
 			Message: errPayload.ErrorMessage,
 		}
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+			upstreamErr.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
+		}
 
-		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		if isUpstreamAuthStatus(resp.StatusCode, errPayload.ErrorCode) {
 			// 鉴权失败：只记录定位字段，不打印响应体（避免敏感内容进日志），
 			// 并让上层据此判定"不可重试"。
 			logger.Errorw("upstream_auth_failed",
@@ -381,7 +411,7 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 				"status", resp.StatusCode,
 				"code", errPayload.ErrorCode,
 			)
-			return fmt.Errorf("%w: %v", ErrUpstreamAuthFailed, upstreamErr)
+			return upstreamErr
 		}
 
 		// 不记录原始响应体：可能含敏感内容（上游文档 §8）；只保留可定位的 status/code/message。
@@ -400,4 +430,21 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 	}
 
 	return nil
+}
+
+// parseRetryAfter 解析 Retry-After 的秒数或 HTTP 日期格式。
+func parseRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds >= 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		if delay := time.Until(at); delay > 0 {
+			return delay
+		}
+	}
+	return 0
 }
