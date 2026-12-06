@@ -2,7 +2,9 @@ package upstreamgateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dujiao-next/internal/constants"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
@@ -94,10 +96,24 @@ func (s *session) CancelOrder(ctx context.Context, orderID uint) error {
 	return nil
 }
 
-// wrapUpstreamError 把上游包的鉴权失败哨兵翻译成本模块 contract 层哨兵，
+// wrapUpstreamError 把上游包的结构化错误翻译成本模块 contract 层错误，
 // 让 application 层无需（也不允许）直接依赖 internal/upstream。
 func wrapUpstreamError(err error) error {
-	if err == nil || !upstream.IsUpstreamAuthError(err) {
+	if err == nil {
+		return err
+	}
+	var upstreamErr *upstream.UpstreamHTTPError
+	if errors.As(err, &upstreamErr) {
+		return &procurementcontract.UpstreamError{
+			Status:           upstreamErr.Status,
+			Code:             upstreamErr.Code,
+			Message:          upstreamErr.Message,
+			RetryAfter:       upstreamErr.RetryAfter,
+			Auth:             upstream.IsUpstreamAuthError(err),
+			CredentialPaused: strings.EqualFold(strings.TrimSpace(upstreamErr.Code), "credential_paused"),
+		}
+	}
+	if !upstream.IsUpstreamAuthError(err) {
 		return err
 	}
 	return fmt.Errorf("%w: %v", procurementcontract.ErrUpstreamAuthFailed, err)

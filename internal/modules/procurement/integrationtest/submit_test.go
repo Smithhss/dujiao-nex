@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -379,6 +380,232 @@ func TestSubmitToUpstreamDoesNotFailoverOnServerErrorOrRetry(t *testing.T) {
 	}
 	if primaryCalls != 2 || backupCalls != 0 {
 		t.Fatalf("expected no cross-source failover, got primary=%d backup=%d", primaryCalls, backupCalls)
+	}
+}
+
+func TestSubmitToUpstreamNon200BusinessErrorsRejectWithoutRetry(t *testing.T) {
+	cases := []struct {
+		name   string
+		code   string
+		status int
+	}{
+		{name: "invalid_request", code: "invalid_request", status: http.StatusBadRequest},
+		{name: "insufficient_balance", code: "insufficient_balance", status: http.StatusConflict},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupProcurementTestDB(t)
+			order := createProcTestOrder(t, db, "PROC-NON200-"+tc.name, constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				writeJSON(t, w, map[string]any{
+					"error_code":    tc.code,
+					"error_message": tc.name,
+				})
+			}))
+			defer server.Close()
+
+			connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+			conn := createActiveTestConnection(t, db, connSvc, "non200-"+tc.name, server.URL)
+			createTestSourceMapping(t, db, conn.ID, 10, 201, 0)
+
+			proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, "pending")
+			svc := newTestProcurementService(db, connSvc)
+
+			if err := svc.SubmitToUpstream(proc.ID); err == nil {
+				t.Fatal("非 200 业务错误应直接拒绝，不应入队重试")
+			}
+
+			var updated ProcurementOrder
+			db.First(&updated, proc.ID)
+			if updated.Status != "rejected" {
+				t.Fatalf("expected rejected, got %s", updated.Status)
+			}
+			if updated.RetryCount != 0 {
+				t.Fatalf("expected retry_count=0, got %d", updated.RetryCount)
+			}
+
+			var connection siteconnectiondomain.Connection
+			db.First(&connection, conn.ID)
+			if connection.Status != constants.ConnectionStatusActive {
+				t.Fatalf("业务错误不应停用连接，got %s", connection.Status)
+			}
+		})
+	}
+}
+
+func TestSubmitToUpstream403BusinessErrorDoesNotPauseConnection(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-403-BUSINESS", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(t, w, map[string]any{
+			"error_code":    "member_level_required",
+			"error_message": "members only",
+		})
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn := createActiveTestConnection(t, db, connSvc, "member-only", server.URL)
+	createTestSourceMapping(t, db, conn.ID, 10, 201, 0)
+
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, "pending")
+	svc := newTestProcurementService(db, connSvc)
+
+	if err := svc.SubmitToUpstream(proc.ID); err == nil {
+		t.Fatal("member_level_required 应直接拒绝")
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.Status != "rejected" {
+		t.Fatalf("expected rejected, got %s", updated.Status)
+	}
+
+	var connection siteconnectiondomain.Connection
+	db.First(&connection, conn.ID)
+	if connection.Status != constants.ConnectionStatusActive {
+		t.Fatalf("业务 403 不应停用整个连接，got %s", connection.Status)
+	}
+}
+
+func TestSubmitToUpstream403CredentialPausedPausesConnection(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-403-PAUSED", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(t, w, map[string]any{
+			"error_code":    "credential_paused",
+			"error_message": "credential paused",
+		})
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn := createActiveTestConnection(t, db, connSvc, "paused-credential", server.URL)
+	createTestSourceMapping(t, db, conn.ID, 10, 201, 0)
+
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, "pending")
+	svc := newTestProcurementService(db, connSvc)
+
+	if err := svc.SubmitToUpstream(proc.ID); err == nil {
+		t.Fatal("credential_paused 应直接拒绝")
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.Status != "rejected" {
+		t.Fatalf("expected rejected, got %s", updated.Status)
+	}
+
+	var connection siteconnectiondomain.Connection
+	db.First(&connection, conn.ID)
+	if connection.Status != constants.ConnectionStatusDisabled {
+		t.Fatalf("credential_paused 应停用连接，got %s", connection.Status)
+	}
+}
+
+func TestSubmitToUpstream200CredentialPausedPausesWithoutRetry(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-200-PAUSED", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(t, w, map[string]any{
+			"ok":            false,
+			"error_code":    "credential_paused",
+			"error_message": "credential paused",
+		})
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn := createActiveTestConnection(t, db, connSvc, "paused-credential-200", server.URL)
+	createTestSourceMapping(t, db, conn.ID, 10, 201, 0)
+
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, "pending")
+	queue := &fakeProcurementEnqueuer{}
+	svc := newTestProcurementService(db, connSvc, queue)
+
+	if err := svc.SubmitToUpstream(proc.ID); err == nil {
+		t.Fatal("credential_paused 应直接拒绝")
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.Status != "rejected" {
+		t.Fatalf("expected rejected, got %s", updated.Status)
+	}
+	if updated.RetryCount != 0 {
+		t.Fatalf("expected retry_count=0, got %d", updated.RetryCount)
+	}
+	if len(queue.submitDelays) != 0 {
+		t.Fatalf("credential_paused 不应入队重试: %v", queue.submitDelays)
+	}
+
+	var connection siteconnectiondomain.Connection
+	db.First(&connection, conn.ID)
+	if connection.Status != constants.ConnectionStatusDisabled {
+		t.Fatalf("credential_paused 应停用连接，got %s", connection.Status)
+	}
+}
+
+func TestSubmitToUpstream429UsesRetryAfterAndDelaysQueue(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	order := createProcTestOrder(t, db, "PROC-429-RETRY-AFTER", constants.OrderStatusFulfilling, constants.FulfillmentTypeUpstream)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusTooManyRequests)
+		writeJSON(t, w, map[string]any{
+			"error_code":    "rate_limited",
+			"error_message": "too many requests",
+		})
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name:           "rate-limited",
+		BaseURL:        server.URL,
+		ApiKey:         "key",
+		ApiSecret:      "secret",
+		Protocol:       constants.ConnectionProtocolDujiaoNext,
+		RetryMax:       3,
+		RetryIntervals: "[1]",
+	})
+	if err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	if err := db.Model(&siteconnectiondomain.Connection{}).Where("id = ?", conn.ID).
+		Update("status", constants.ConnectionStatusActive).Error; err != nil {
+		t.Fatalf("activate connection: %v", err)
+	}
+	conn.Status = constants.ConnectionStatusActive
+	createTestSourceMapping(t, db, conn.ID, 10, 201, 0)
+
+	proc := createTestProcurementOrder(t, db, conn.ID, order.ID, order.OrderNo, "pending")
+	queue := &fakeProcurementEnqueuer{}
+	svc := newTestProcurementService(db, connSvc, queue)
+
+	if err := svc.SubmitToUpstream(proc.ID); err != nil {
+		t.Fatalf("429 应进入延迟重试，got %v", err)
+	}
+
+	var updated ProcurementOrder
+	db.First(&updated, proc.ID)
+	if updated.Status != "failed" || updated.RetryCount != 1 {
+		t.Fatalf("expected failed retry_count=1, got status=%s retry_count=%d", updated.Status, updated.RetryCount)
+	}
+	if updated.NextRetryAt == nil || time.Until(*updated.NextRetryAt) < 4*time.Second {
+		t.Fatalf("next_retry_at 未按 Retry-After 延后: %v", updated.NextRetryAt)
+	}
+	if len(queue.submitDelays) != 1 || queue.submitDelays[0] < 4*time.Second {
+		t.Fatalf("EnqueueSubmit 未收到 Retry-After 延迟: %v", queue.submitDelays)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,22 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 	// 校验状态
 	if procOrder.Status != "pending" && procOrder.Status != "failed" {
 		return procurementcontract.ErrStatusInvalid
+	}
+
+	pauseConnection := func(procOrderID, connectionID uint, event string) {
+		pauseErr := s.connections.Pause(connectionID)
+		if pauseErr != nil {
+			logger.Warnw("procurement_source_pause_failed",
+				"procurement_order_id", procOrderID,
+				"connection_id", connectionID,
+				"error", pauseErr,
+			)
+			return
+		}
+		logger.Warnw(event,
+			"procurement_order_id", procOrderID,
+			"connection_id", connectionID,
+		)
 	}
 
 	// 加载本地订单获取 SKU 信息
@@ -116,42 +133,77 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		resp, createErr := connection.CreateOrder(ctx, req)
 		cancel()
 		if createErr != nil {
-			if errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed) {
-				pauseErr := s.connections.Pause(candidate.ConnectionID)
-				if pauseErr != nil {
-					logger.Warnw("procurement_source_pause_failed",
-						"procurement_order_id", procOrder.ID,
-						"connection_id", candidate.ConnectionID,
-						"error", pauseErr,
-					)
-				} else {
-					logger.Warnw("procurement_source_auth_paused",
-						"procurement_order_id", procOrder.ID,
-						"connection_id", candidate.ConnectionID,
-					)
+			authFailed := errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed)
+			credentialPaused := errors.Is(createErr, procurementcontract.ErrUpstreamCredentialPaused)
+			if authFailed || credentialPaused {
+				event := "procurement_source_auth_paused"
+				if credentialPaused {
+					event = "procurement_source_credential_paused"
 				}
+				pauseConnection(procOrder.ID, candidate.ConnectionID, event)
 			}
+
+			var upstreamErr *procurementcontract.UpstreamError
+			_ = errors.As(createErr, &upstreamErr)
+			failureCode := ""
+			retryAfter := time.Duration(0)
+			if upstreamErr != nil {
+				failureCode = upstreamErr.Code
+				retryAfter = upstreamErr.RetryAfter
+			}
+
 			canFailover := procOrder.Status == "pending" && i+1 < len(candidates) &&
-				errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed)
+				(authFailed || credentialPaused || isFailoverErrorCode(failureCode))
 			if canFailover {
+				reason := "authentication failed"
+				switch {
+				case credentialPaused:
+					reason = "credential paused"
+				case !authFailed:
+					reason = failureCode
+				}
+				pausedSuffix := ""
+				if authFailed || credentialPaused {
+					pausedSuffix = "; automatic calls paused"
+				}
 				s.notifyProcurementFailure(procOrder,
-					fmt.Sprintf("upstream connection %d authentication failed; automatic calls paused", candidate.ConnectionID))
+					fmt.Sprintf("upstream connection %d %s%s", candidate.ConnectionID, reason, pausedSuffix))
 				logger.Warnw("procurement_source_failover",
 					"procurement_order_id", procOrder.ID,
 					"from_connection_id", candidate.ConnectionID,
 					"to_connection_id", candidates[i+1].ConnectionID,
-					"reason", "authentication failed",
+					"reason", reason,
 				)
 				continue
 			}
-			retryable := !errors.Is(createErr, procurementcontract.ErrUpstreamAuthFailed)
-			return s.handleSubmitFailure(procOrder, connection, fmt.Sprintf("upstream request error: %v", createErr), retryable)
+
+			retryable := true
+			if authFailed || credentialPaused {
+				retryable = false
+			} else if upstreamErr != nil {
+				switch upstreamErr.Status {
+				case http.StatusRequestTimeout,
+					http.StatusTooManyRequests,
+					http.StatusInternalServerError,
+					http.StatusBadGateway,
+					http.StatusServiceUnavailable,
+					http.StatusGatewayTimeout:
+					retryable = true
+				default:
+					retryable = false
+				}
+			}
+			return s.handleSubmitFailure(procOrder, connection,
+				fmt.Sprintf("upstream request error: %v", createErr), retryable, retryAfter)
 		}
 
 		if !resp.OK {
 			errMsg := resp.ErrorMessage
 			if errMsg == "" {
 				errMsg = resp.ErrorCode
+			}
+			if strings.EqualFold(strings.TrimSpace(resp.ErrorCode), "credential_paused") {
+				pauseConnection(procOrder.ID, candidate.ConnectionID, "procurement_source_credential_paused")
 			}
 			canFailover := procOrder.Status == "pending" && i+1 < len(candidates) &&
 				isFailoverErrorCode(resp.ErrorCode)
@@ -164,7 +216,8 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 				)
 				continue
 			}
-			return s.handleSubmitFailure(procOrder, connection, errMsg, isRetryableErrorCode(resp.ErrorCode))
+			return s.handleSubmitFailure(procOrder, connection, errMsg,
+				isRetryableErrorCode(resp.ErrorCode), 0)
 		}
 
 		// 成功：更新状态，重置 retry_count 用于轮询阶段
@@ -266,7 +319,7 @@ func (s *Service) notifyProcurementFailure(procOrder *procurementdomain.Order, e
 }
 
 // handleSubmitFailure 处理提交失败
-func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connection procurementcontract.UpstreamConnection, errMsg string, retryable bool) error {
+func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connection procurementcontract.UpstreamConnection, errMsg string, retryable bool, retryAfter time.Duration) error {
 	now := time.Now()
 
 	if retryable && procOrder.RetryCount < connection.RetryMax() {
@@ -276,6 +329,9 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 			idx = len(intervals) - 1
 		}
 		delay := intervals[idx]
+		if retryAfter > delay {
+			delay = retryAfter
+		}
 		nextRetry := now.Add(delay)
 
 		updates := map[string]interface{}{
@@ -298,7 +354,7 @@ func (s *Service) handleSubmitFailure(procOrder *procurementdomain.Order, connec
 
 		// 入队重试
 		if s.queue != nil {
-			_ = s.queue.EnqueueSubmit(procOrder.ID)
+			_ = s.queue.EnqueueSubmit(procOrder.ID, delay)
 		}
 
 		return nil
@@ -358,6 +414,7 @@ func isRetryableErrorCode(code string) bool {
 		"product_not_found":          true,
 		"wallet_order_not_enabled":   true,
 		"member_level_required":      true,
+		"credential_paused":          true,
 		"api_paused":                 true,
 		// 上游文档 §10：请求格式错误与订单不存在同样不应重试
 		"bad_request":     true,
@@ -374,6 +431,7 @@ func isFailoverErrorCode(code string) bool {
 		"invalid_api_key",
 		"user_disabled",
 		"api_paused",
+		"credential_paused",
 		"wallet_order_not_enabled",
 		"member_level_required",
 		"insufficient_balance",

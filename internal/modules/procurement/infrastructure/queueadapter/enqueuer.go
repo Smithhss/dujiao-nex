@@ -25,8 +25,15 @@ func New(client Client) procurementcontract.Enqueuer {
 	return &Enqueuer{client: client}
 }
 
-func (e *Enqueuer) EnqueueSubmit(orderID uint) error {
-	return e.client.EnqueueProcurementSubmit(queue.ProcurementSubmitPayload{ProcurementOrderID: orderID})
+func (e *Enqueuer) EnqueueSubmit(orderID uint, delay time.Duration) error {
+	options := make([]asynq.Option, 0, 1)
+	if delay > 0 {
+		options = append(options, asynq.ProcessIn(delay))
+	}
+	return e.client.EnqueueProcurementSubmit(
+		queue.ProcurementSubmitPayload{ProcurementOrderID: orderID},
+		options...,
+	)
 }
 
 func (e *Enqueuer) EnqueuePoll(orderID uint, delay time.Duration) error {
