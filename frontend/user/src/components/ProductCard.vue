@@ -9,7 +9,20 @@
   >
     <div class="relative aspect-[1.06/1] shrink-0 overflow-hidden bg-[linear-gradient(180deg,#fafafc_0%,#f3f3f6_100%)] dark:bg-[linear-gradient(180deg,#25272b_0%,#1d1f23_100%)] sm:aspect-[1.14/1]">
       <div class="absolute inset-0 flex items-center justify-center p-4 sm:p-8">
-        <img v-if="displayImageSrc && !imageErrored" :src="displayImageSrc"
+        <div
+          v-if="brandGlyphLabel"
+          class="relative flex items-center justify-center"
+          role="img"
+          :aria-label="getLocalizedText(product.title)"
+        >
+          <span class="pointer-events-none absolute h-28 w-28 rounded-full bg-white/75 blur-2xl dark:bg-white/[0.05] sm:h-40 sm:w-40"></span>
+          <CategoryGlyph
+            :label="brandGlyphLabel"
+            size="xl"
+            class="relative transition-transform duration-700 ease-out group-hover:-translate-y-1 group-hover:scale-[1.045]"
+          />
+        </div>
+        <img v-else-if="displayImageSrc && !imageErrored" :src="displayImageSrc"
           :alt="getLocalizedText(product.title)" loading="lazy" decoding="async"
           class="h-full w-full max-h-[84%] max-w-[84%] object-contain transition-transform duration-700 ease-out sm:max-h-[82%] sm:max-w-[82%]"
           :class="isSoldOut(product) ? 'grayscale' : 'group-hover:scale-[1.045] group-hover:-translate-y-0.5'"
@@ -106,6 +119,7 @@ import { useI18n } from 'vue-i18n'
 import { Image as ImageIcon, ShoppingBag } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../utils/image'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
+import CategoryGlyph from './storefront/CategoryGlyph.vue'
 
 const props = withDefaults(defineProps<{
   product: any
@@ -137,6 +151,16 @@ const {
 
 const imageErrored = ref(false)
 const attemptIdx = ref(0)
+
+const brandGlyphLabel = computed(() => {
+  const category = getLocalizedText(props.product?.category?.name)
+  const title = getLocalizedText(props.product?.title)
+  const source = `${category} ${title}`
+  if (!/(chatgpt|chat\s*gpt|\bgpt\b|openai|codex|claude|anthropic|grok|xai)/i.test(source)) {
+    return ''
+  }
+  return category || title
+})
 
 const imageCandidates = computed<string[]>(() => {
   const arr: string[] = []

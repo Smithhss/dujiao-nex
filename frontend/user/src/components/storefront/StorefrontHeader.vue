@@ -6,7 +6,7 @@
     :style="{ top: `${topOffset}px` }"
   >
     <div class="sf-nav">
-      <RouterLink class="sf-brand" to="/" :title="brandName">
+      <RouterLink class="sf-brand" to="/" :title="brandName" :aria-label="brandName" @click="handleHomeClick">
         <BrandMark v-if="!brandLogo" />
         <img v-if="brandLogo" :src="brandLogo" :alt="brandName" class="sf-brand-image" />
         <span class="sf-brand-text">{{ brandName }}</span>
@@ -17,7 +17,7 @@
           class="sf-link"
           :class="{ 'is-active': isHomeActive }"
           to="/"
-          @click="closeAll"
+          @click="handleHomeClick"
         >
           {{ t('nav.home') }}
         </RouterLink>
@@ -29,7 +29,10 @@
           class="sf-link"
           :class="{ 'is-active': isCategoryActive(group) }"
           :aria-expanded="activeCategory?.id === group.id && desktopMenuOpen"
+          aria-haspopup="true"
           aria-controls="storefront-mega-menu"
+          @mouseenter="openCategoryOnHover($event, group)"
+          @mouseleave="scheduleDesktopMenuClose"
           @click="openCategory($event, group)"
         >
           {{ categoryName(group) }}
@@ -49,7 +52,10 @@
           class="sf-link"
           :class="{ 'is-active': helpPanelOpen || isHelpRoute }"
           :aria-expanded="helpPanelOpen"
+          aria-haspopup="true"
           aria-controls="storefront-mega-menu"
+          @mouseenter="openHelpOnHover($event)"
+          @mouseleave="scheduleDesktopMenuClose"
           @click="openHelp($event)"
         >
           {{ t('storefrontHeader.help') }}
@@ -214,8 +220,10 @@
         class="sf-mega"
         :style="{ top: `${topOffset + 44}px` }"
         :aria-label="helpPanelOpen ? t('storefrontHeader.help') : activeCategory ? categoryName(activeCategory) : t('storefrontHeader.menu')"
+        @mouseenter="cancelDesktopMenuClose"
+        @mouseleave="scheduleDesktopMenuClose"
       >
-        <div v-if="activeCategory" class="sf-mega-inner">
+        <div v-if="activeCategory" :key="activeCategory.id" class="sf-mega-inner">
           <div class="sf-mega-primary">
             <p class="sf-mega-eyebrow">{{ t('storefrontHeader.shopCategory', { name: categoryName(activeCategory) }) }}</p>
             <div class="sf-mega-large-links">
@@ -487,6 +495,8 @@ const menuProductsLoading = ref(false)
 const productCache = new Map<number, any[]>()
 const previousBodyOverflow = ref('')
 let scrollFrame = 0
+let desktopMenuCloseTimer: number | null = null
+const DESKTOP_MENU_CLOSE_DELAY = 150
 
 const languages = [
   { code: 'zh-CN', name: '简体中文', shortName: '简' },
@@ -582,7 +592,29 @@ const loadMenuProducts = async (group: CategoryGroup) => {
   }
 }
 
+const supportsHoverMenu = () => (
+  typeof window !== 'undefined'
+  && window.innerWidth > 833
+  && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+)
+
+const cancelDesktopMenuClose = () => {
+  if (desktopMenuCloseTimer === null) return
+  window.clearTimeout(desktopMenuCloseTimer)
+  desktopMenuCloseTimer = null
+}
+
+const scheduleDesktopMenuClose = () => {
+  if (!supportsHoverMenu() || !desktopMenuOpen.value) return
+  cancelDesktopMenuClose()
+  desktopMenuCloseTimer = window.setTimeout(() => {
+    desktopMenuCloseTimer = null
+    closeDesktopMenu(false)
+  }, DESKTOP_MENU_CLOSE_DELAY)
+}
+
 const openCategory = (event: MouseEvent, group: CategoryGroup) => {
+  cancelDesktopMenuClose()
   categoryMenuTrigger.value = event.currentTarget as HTMLElement
   if (desktopMenuOpen.value && activeCategory.value?.id === group.id) {
     closeDesktopMenu(false)
@@ -596,6 +628,7 @@ const openCategory = (event: MouseEvent, group: CategoryGroup) => {
 }
 
 const openHelp = (event: MouseEvent) => {
+  cancelDesktopMenuClose()
   categoryMenuTrigger.value = event.currentTarget as HTMLElement
   if (desktopMenuOpen.value && helpPanelOpen.value) {
     closeDesktopMenu(false)
@@ -607,7 +640,31 @@ const openHelp = (event: MouseEvent) => {
   accountOpen.value = false
 }
 
+const openCategoryOnHover = (event: MouseEvent, group: CategoryGroup) => {
+  if (!supportsHoverMenu()) return
+  cancelDesktopMenuClose()
+  categoryMenuTrigger.value = event.currentTarget as HTMLElement
+  if (desktopMenuOpen.value && activeCategory.value?.id === group.id && !helpPanelOpen.value) return
+  helpPanelOpen.value = false
+  activeCategory.value = group
+  desktopMenuOpen.value = true
+  accountOpen.value = false
+  void loadMenuProducts(group)
+}
+
+const openHelpOnHover = (event: MouseEvent) => {
+  if (!supportsHoverMenu()) return
+  cancelDesktopMenuClose()
+  categoryMenuTrigger.value = event.currentTarget as HTMLElement
+  if (desktopMenuOpen.value && helpPanelOpen.value) return
+  activeCategory.value = null
+  helpPanelOpen.value = true
+  desktopMenuOpen.value = true
+  accountOpen.value = false
+}
+
 const closeDesktopMenu = (returnFocus: boolean) => {
+  cancelDesktopMenuClose()
   desktopMenuOpen.value = false
   helpPanelOpen.value = false
   if (returnFocus) {
@@ -681,6 +738,15 @@ const closeAll = () => {
   if (mobileMenuOpen.value) {
     closeMobileMenu()
   }
+}
+
+const handleHomeClick = (event: MouseEvent) => {
+  closeAll()
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+  if (route.path !== '/') return
+  event.preventDefault()
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })
 }
 
 const changeLanguage = (code: string) => {
@@ -777,6 +843,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  cancelDesktopMenuClose()
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
   window.removeEventListener('resize', onResize)
@@ -974,9 +1041,11 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: var(--sf-header-height);
-  padding: 0 12px;
+  height: 30px;
+  margin: 0 1px;
+  padding: 0 11px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: color-mix(in srgb, var(--sf-ink) 78%, transparent);
   font: inherit;
@@ -985,31 +1054,18 @@ onUnmounted(() => {
   white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
-  transition: color 160ms ease;
+  transition: background-color 180ms ease, color 160ms ease, transform 180ms ease;
 }
 
 .sf-link:hover,
 .sf-link.is-active {
+  background: color-mix(in srgb, var(--sf-ink) 6%, transparent);
   color: var(--sf-ink);
+  transform: translateY(-1px);
 }
 
 .sf-link::after {
-  position: absolute;
-  right: 12px;
-  bottom: 0;
-  left: 12px;
-  height: 1.5px;
-  border-radius: 2px;
-  background: var(--sf-ink);
-  content: '';
-  opacity: 0;
-  transform: scaleX(0.35);
-  transition: opacity 180ms ease, transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.sf-link.is-active::after {
-  opacity: 1;
-  transform: scaleX(1);
+  content: none;
 }
 
 .sf-actions {
@@ -1181,8 +1237,13 @@ onUnmounted(() => {
   right: 0;
   left: 0;
   z-index: 45;
-  background: var(--ui-bg-elevated);
-  box-shadow: 0 1px 0 var(--ui-border);
+  overflow: hidden;
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-bg-elevated) 94%, transparent);
+  box-shadow: 0 22px 44px -38px rgba(0, 0, 0, 0.5);
+  transform-origin: top center;
+  -webkit-backdrop-filter: saturate(1.5) blur(24px);
+  backdrop-filter: saturate(1.5) blur(24px);
 }
 
 .sf-mega-inner {
@@ -1193,6 +1254,18 @@ onUnmounted(() => {
   max-width: var(--sf-content-width);
   margin: 0 auto;
   padding: 40px 22px 62px;
+}
+
+.sf-mega-inner > * {
+  animation: sf-menu-item-in 440ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.sf-mega-inner > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.sf-mega-inner > *:nth-child(3) {
+  animation-delay: 80ms;
 }
 
 .sf-mega-eyebrow,
@@ -1435,7 +1508,11 @@ onUnmounted(() => {
 .sf-mobile-enter-from,
 .sf-mobile-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+}
+
+.sf-mega-enter-from,
+.sf-mega-leave-to {
+  transform: translateY(-10px) scale(0.992);
 }
 
 @keyframes sf-pulse {
@@ -1445,6 +1522,19 @@ onUnmounted(() => {
   }
   50% {
     opacity: 0.9;
+  }
+}
+
+@keyframes sf-menu-item-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -1506,7 +1596,12 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .storefront-header *,
   .storefront-header *::before,
-  .storefront-header *::after {
+  .storefront-header *::after,
+  .sf-mega,
+  .sf-mega *,
+  .sf-curtain,
+  .sf-mobile-menu,
+  .sf-mobile-menu * {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }

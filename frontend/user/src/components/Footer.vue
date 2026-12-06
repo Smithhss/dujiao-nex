@@ -1,5 +1,5 @@
 <template>
-  <footer class="ab-site-footer bg-[#07080a] text-white/60">
+  <footer class="ab-site-footer bg-[#07080a] pb-14 text-white/60 lg:pb-0">
     <div class="mx-auto w-full max-w-[1180px] px-5 sm:px-6">
       <div class="grid gap-10 py-12 lg:grid-cols-[1.15fr_2fr] lg:gap-16 lg:py-14">
         <div>
@@ -9,12 +9,12 @@
             <span class="text-[22px] font-bold tracking-[-0.03em] text-white">{{ brandSiteName }}</span>
           </RouterLink>
 
-          <p class="mt-5 max-w-[340px] text-[12px] leading-[1.75] text-white/52">
+          <p class="mt-5 max-w-[340px] text-[12px] leading-[1.75] text-white/62">
             {{ brandDescription || t('footer.description') }}
           </p>
 
           <div v-if="contactLinks.length" class="mt-7">
-            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">{{ t('footer.contact') }}</p>
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">{{ t('footer.contact') }}</p>
             <div class="mt-3 flex flex-wrap gap-2">
               <a
                 v-for="link in contactLinks"
@@ -41,7 +41,7 @@
                 <RouterLink
                   v-if="item.to"
                   :to="item.to"
-                  class="text-[12px] leading-5 text-white/50 transition hover:text-white"
+                  class="text-[12px] leading-5 text-white/58 transition hover:text-white"
                 >
                   {{ item.label }}
                 </RouterLink>
@@ -50,7 +50,7 @@
                   :href="item.href"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-[12px] leading-5 text-white/50 transition hover:text-white"
+                  class="text-[12px] leading-5 text-white/58 transition hover:text-white"
                 >
                   {{ item.label }}
                 </a>
@@ -60,7 +60,7 @@
         </nav>
       </div>
 
-      <div class="flex flex-col gap-3 border-t border-white/10 py-6 text-[11px] text-white/38 md:flex-row md:items-center md:justify-between">
+      <div class="flex flex-col gap-3 border-t border-white/10 py-6 text-[11px] text-white/52 md:flex-row md:items-center md:justify-between">
         <p>Copyright © {{ currentYear }} {{ brandSiteName }}. {{ t('footer.rights') }}.</p>
         <div class="flex flex-wrap">
           <RouterLink to="/privacy" class="border-r border-white/12 pr-3 transition hover:text-white">
