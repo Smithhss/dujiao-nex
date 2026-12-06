@@ -4,7 +4,7 @@
     <div class="register-glow register-glow-a" aria-hidden="true"></div>
     <div class="register-glow register-glow-b" aria-hidden="true"></div>
 
-    <div class="relative z-10 mx-auto grid w-full max-w-[1180px] gap-10 px-5 py-10 sm:px-8 sm:py-14 lg:min-h-[calc(100vh-44px)] lg:grid-cols-[minmax(0,0.88fr)_minmax(430px,0.72fr)] lg:items-center lg:gap-20 lg:px-10 lg:py-16">
+    <div class="relative z-10 mx-auto grid w-full max-w-[1180px] gap-10 px-5 pt-14 pb-10 sm:px-8 sm:py-14 lg:min-h-[calc(100vh-44px)] lg:grid-cols-[minmax(0,0.88fr)_minmax(430px,0.72fr)] lg:items-center lg:gap-20 lg:px-10 lg:py-16">
       <section class="max-w-[540px]">
         <div class="flex items-center gap-3">
           <BrandMark size="lg" />
@@ -25,7 +25,7 @@
           {{ t('auth.register.subtitle') }}
         </p>
 
-        <div class="mt-9 grid max-w-[460px] gap-3 sm:grid-cols-2 lg:grid-cols-1">
+        <div class="mt-9 hidden max-w-[460px] gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-1">
           <div class="register-feature">
             <span class="register-feature-icon"><ShieldCheck class="h-4 w-4" aria-hidden="true" /></span>
             <div>
@@ -198,7 +198,7 @@
                 <AlertDescription>{{ error }}</AlertDescription>
               </Alert>
 
-              <Button type="submit" :disabled="userAuthStore.loading || !agreed" class="h-12 w-full rounded-full bg-[#17191c] text-[13px] font-semibold text-white shadow-[0_18px_32px_-20px_rgba(0,0,0,0.7)] transition hover:-translate-y-px hover:bg-[#2a2c31] disabled:translate-y-0 disabled:opacity-45 dark:bg-white dark:text-[#17191c] dark:hover:bg-white/90">
+              <Button type="submit" :disabled="userAuthStore.loading || !agreed" class="h-12 w-full rounded-full bg-[#17191c] text-[13px] font-semibold text-white shadow-[0_18px_32px_-20px_rgba(0,0,0,0.7)] transition hover:-translate-y-px hover:bg-[#2a2c31] disabled:translate-y-0 disabled:bg-[#e8e8ed] disabled:text-[#a1a1a6] disabled:shadow-none dark:bg-white dark:text-[#17191c] dark:hover:bg-white/90 dark:disabled:bg-white/[0.08] dark:disabled:text-white/30">
                 <UserPlus v-if="!userAuthStore.loading" class="h-4 w-4" aria-hidden="true" />
                 {{ userAuthStore.loading ? t('auth.register.creating') : t('auth.register.create') }}
               </Button>
@@ -249,11 +249,21 @@ void turnstileRef
 
 <style scoped>
 .register-page {
-  min-height: calc(100vh - 44px);
+  min-height: 100vh;
   background:
     radial-gradient(ellipse at 12% 8%, rgba(0, 113, 227, 0.1), transparent 34%),
     radial-gradient(ellipse at 88% 82%, rgba(226, 56, 47, 0.08), transparent 32%),
     linear-gradient(180deg, #fbfbfd 0%, #f5f5f7 54%, #eeeef1 100%);
+}
+
+.vault-tokens .register-page {
+  min-height: calc(100vh - 44px);
+}
+
+@media (max-width: 833px) {
+  .vault-tokens .register-page {
+    min-height: calc(100vh - 48px);
+  }
 }
 
 .dark .register-page {

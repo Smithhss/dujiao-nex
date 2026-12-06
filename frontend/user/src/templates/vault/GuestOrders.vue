@@ -4,7 +4,7 @@
     <div class="guest-orders-glow guest-orders-glow-a" aria-hidden="true"></div>
     <div class="guest-orders-glow guest-orders-glow-b" aria-hidden="true"></div>
 
-    <div class="relative z-10 mx-auto w-full max-w-[1180px] px-5 py-10 sm:px-8 sm:py-14 lg:px-10 lg:py-16">
+    <div class="relative z-10 mx-auto w-full max-w-[1180px] px-5 pt-14 pb-10 sm:px-8 sm:py-14 lg:px-10 lg:py-16">
       <header class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div>
           <p class="inline-flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-[#8b9097]">
@@ -20,7 +20,7 @@
         </div>
         <div class="inline-flex w-max items-center gap-2 rounded-full border border-black/[0.055] bg-white/55 px-3.5 py-2 text-[10.5px] font-medium text-[#6e737a] backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.05] dark:text-white/40">
           <ShieldCheck class="h-3.5 w-3.5" aria-hidden="true" />
-          No account required
+          {{ t('guestOrders.noAccountRequired') }}
         </div>
       </header>
 
@@ -163,11 +163,21 @@ const {
 
 <style scoped>
 .guest-orders-page {
-  min-height: calc(100vh - 44px);
+  min-height: 100vh;
   background:
     radial-gradient(ellipse at 14% 7%, rgba(0, 113, 227, 0.1), transparent 33%),
     radial-gradient(ellipse at 88% 76%, rgba(226, 56, 47, 0.07), transparent 32%),
     linear-gradient(180deg, #fbfbfd 0%, #f5f5f7 52%, #eeeef1 100%);
+}
+
+.vault-tokens .guest-orders-page {
+  min-height: calc(100vh - 44px);
+}
+
+@media (max-width: 833px) {
+  .vault-tokens .guest-orders-page {
+    min-height: calc(100vh - 48px);
+  }
 }
 
 .dark .guest-orders-page {
