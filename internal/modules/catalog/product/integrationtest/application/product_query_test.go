@@ -8,6 +8,8 @@ import (
 
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 
+	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
+	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
@@ -165,6 +167,75 @@ func TestProductServiceListPublicSortsByPrice(t *testing.T) {
 	}
 	if descending[0].Slug != "price-30" || descending[1].Slug != "price-20" || descending[2].Slug != "price-10" {
 		t.Fatalf("unexpected descending order: %s, %s, %s", descending[0].Slug, descending[1].Slug, descending[2].Slug)
+	}
+}
+
+func TestProductServiceListPublicPriceSortUsesDisplaySKUPrice(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+
+	category := categorydomain.Category{
+		Slug:     "display-price-sort-test",
+		NameJSON: jsonmap.JSON{"zh-CN": "display-price-sort-test"},
+		IsActive: true,
+	}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatalf("create category failed: %v", err)
+	}
+
+	productA := productdomain.Product{
+		CategoryID:  category.ID,
+		Slug:        "product-a",
+		TitleJSON:   jsonmap.JSON{"zh-CN": "product-a"},
+		PriceAmount: money.FromDecimal(decimal.NewFromInt(10)),
+		IsActive:    true,
+	}
+	productB := productdomain.Product{
+		CategoryID:  category.ID,
+		Slug:        "product-b",
+		TitleJSON:   jsonmap.JSON{"zh-CN": "product-b"},
+		PriceAmount: money.FromDecimal(decimal.NewFromInt(30)),
+		IsActive:    true,
+	}
+	if err := db.Create(&productA).Error; err != nil {
+		t.Fatalf("create product a failed: %v", err)
+	}
+	if err := db.Create(&productB).Error; err != nil {
+		t.Fatalf("create product b failed: %v", err)
+	}
+
+	for _, sku := range []productdomain.ProductSKU{
+		{ProductID: productA.ID, SKUCode: "A-HIGH", PriceAmount: money.FromDecimal(decimal.NewFromInt(100)), IsActive: true, SortOrder: 100},
+		{ProductID: productA.ID, SKUCode: "A-LOW", PriceAmount: money.FromDecimal(decimal.NewFromInt(20)), IsActive: true, SortOrder: 1},
+		{ProductID: productB.ID, SKUCode: "B-ONLY", PriceAmount: money.FromDecimal(decimal.NewFromInt(50)), IsActive: true},
+	} {
+		if err := db.Create(&sku).Error; err != nil {
+			t.Fatalf("create sku %s failed: %v", sku.SKUCode, err)
+		}
+	}
+
+	defaultRows, _, err := svc.Read.ListPublic("", "", "price_asc", 1, 20)
+	if err != nil {
+		t.Fatalf("list default display price failed: %v", err)
+	}
+	if len(defaultRows) != 2 || defaultRows[0].Slug != "product-b" || defaultRows[1].Slug != "product-a" {
+		t.Fatalf("default display price order unexpected: %+v", defaultRows)
+	}
+
+	minSKURows, _, err := svc.Read.ListPublicForTenant(
+		reseller.MainTenantContext(""),
+		nil,
+		"",
+		"",
+		"price_asc",
+		productcontract.DisplayPriceStrategyMinSKU,
+		1,
+		20,
+	)
+	if err != nil {
+		t.Fatalf("list min sku price failed: %v", err)
+	}
+	if len(minSKURows) != 2 || minSKURows[0].Slug != "product-a" || minSKURows[1].Slug != "product-b" {
+		t.Fatalf("min sku price order unexpected: %+v", minSKURows)
 	}
 }
 

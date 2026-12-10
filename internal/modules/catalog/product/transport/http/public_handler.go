@@ -29,7 +29,7 @@ const publicRelatedPostsLimit = 6
 
 // PublicProductQueries 是公开商品列表/详情所需的最小用例接口。
 type PublicProductQueries interface {
-	ListPublicForTenant(tenant reseller.TenantContext, categoryID, search, sort string, page, pageSize int) ([]productdomain.Product, int64, error)
+	ListPublicForTenant(tenant reseller.TenantContext, categoryID, search, sort, displayPriceStrategy string, page, pageSize int) ([]productdomain.Product, int64, error)
 	GetPublicBySlugForTenant(tenant reseller.TenantContext, slug string) (*productdomain.Product, error)
 	ApplyAutoStockCounts(products []productdomain.Product) error
 }
@@ -40,7 +40,7 @@ type UpstreamPriceStrategyProvider interface {
 }
 
 // displayPriceStrategyMinSKU 表示"取最低活跃 SKU 价"。
-const displayPriceStrategyMinSKU = "min_sku"
+const displayPriceStrategyMinSKU = productcontract.DisplayPriceStrategyMinSKU
 
 // ResellerDisplayPricer 是分销站展示价解析端口。
 type ResellerDisplayPricer interface {
@@ -135,7 +135,7 @@ func (h *PublicHandler) GetProducts(c *gin.Context) {
 	sort := strings.TrimSpace(c.Query("sort"))
 	tenant := tenantFromRequest(c)
 
-	products, total, err := h.products.ListPublicForTenant(tenant, categoryID, search, sort, page, pageSize)
+	products, total, err := h.products.ListPublicForTenant(tenant, categoryID, search, sort, h.displayPriceStrategy(), page, pageSize)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.product_fetch_failed", err)
 		return

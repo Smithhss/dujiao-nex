@@ -62,28 +62,33 @@ func NewService(options Options) *Service {
 
 // ListPublic 获取公开商品列表
 func (s *Service) ListPublic(categoryID, search, sort string, page, pageSize int) ([]productdomain.Product, int64, error) {
+	return s.listPublic(categoryID, search, sort, "", page, pageSize)
+}
+
+func (s *Service) listPublic(categoryID, search, sort, displayPriceStrategy string, page, pageSize int) ([]productdomain.Product, int64, error) {
 	categoryIDs, err := expandPublicCategoryIDs(s.categories, categoryID)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	filter := productcontract.ListFilter{
-		Page:         page,
-		PageSize:     pageSize,
-		Sort:         sort,
-		CategoryID:   categoryID,
-		CategoryIDs:  categoryIDs,
-		Search:       search,
-		OnlyActive:   true,
-		WithCategory: true,
+		Page:                 page,
+		PageSize:             pageSize,
+		Sort:                 sort,
+		DisplayPriceStrategy: displayPriceStrategy,
+		CategoryID:           categoryID,
+		CategoryIDs:          categoryIDs,
+		Search:               search,
+		OnlyActive:           true,
+		WithCategory:         true,
 	}
 	return s.products.List(filter)
 }
 
 // ListPublicForTenant 获取当前租户上下文的公开商品列表。
-func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRepo HiddenProductRepository, categoryID, search, sort string, page, pageSize int) ([]productdomain.Product, int64, error) {
+func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRepo HiddenProductRepository, categoryID, search, sort, displayPriceStrategy string, page, pageSize int) ([]productdomain.Product, int64, error) {
 	if !tenant.IsReseller() {
-		return s.ListPublic(categoryID, search, sort, page, pageSize)
+		return s.listPublic(categoryID, search, sort, displayPriceStrategy, page, pageSize)
 	}
 	if tenant.ResellerID == nil || resellerRepo == nil {
 		return nil, 0, productcontract.ErrResellerProductNotListed
@@ -97,15 +102,16 @@ func (s *Service) ListPublicForTenant(tenant reseller.TenantContext, resellerRep
 		return nil, 0, err
 	}
 	filter := productcontract.ListFilter{
-		Page:              page,
-		PageSize:          pageSize,
-		Sort:              sort,
-		CategoryID:        categoryID,
-		CategoryIDs:       categoryIDs,
-		Search:            search,
-		OnlyActive:        true,
-		WithCategory:      true,
-		ExcludeProductIDs: hiddenIDs,
+		Page:                 page,
+		PageSize:             pageSize,
+		Sort:                 sort,
+		DisplayPriceStrategy: displayPriceStrategy,
+		CategoryID:           categoryID,
+		CategoryIDs:          categoryIDs,
+		Search:               search,
+		OnlyActive:           true,
+		WithCategory:         true,
+		ExcludeProductIDs:    hiddenIDs,
 	}
 	return s.products.List(filter)
 }

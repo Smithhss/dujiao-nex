@@ -31,7 +31,7 @@ type staticPublicProductQueries struct {
 	product productdomain.Product
 }
 
-func (s staticPublicProductQueries) ListPublicForTenant(reseller.TenantContext, string, string, string, int, int) ([]productdomain.Product, int64, error) {
+func (s staticPublicProductQueries) ListPublicForTenant(reseller.TenantContext, string, string, string, string, int, int) ([]productdomain.Product, int64, error) {
 	return []productdomain.Product{s.product}, 1, nil
 }
 

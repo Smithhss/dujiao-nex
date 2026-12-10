@@ -114,22 +114,30 @@ func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.
 
 	query = gormutil.ApplyPagination(query, filter.Page, filter.PageSize)
 
-	if err := applyProductOrder(query, filter.Sort).Find(&products).Error; err != nil {
+	if err := applyProductOrder(query, filter.Sort, filter.DisplayPriceStrategy).Find(&products).Error; err != nil {
 		return nil, 0, err
 	}
 
 	return products, total, nil
 }
 
-func applyProductOrder(query *gorm.DB, sort string) *gorm.DB {
+func applyProductOrder(query *gorm.DB, sort, displayPriceStrategy string) *gorm.DB {
+	displayPriceExpr := productDisplayPriceExpression(displayPriceStrategy)
 	switch strings.ToLower(strings.TrimSpace(sort)) {
 	case "price_asc":
-		return query.Order("price_amount ASC, sort_order DESC, created_at DESC, id DESC")
+		return query.Order(displayPriceExpr + " ASC, sort_order DESC, created_at DESC, id DESC")
 	case "price_desc":
-		return query.Order("price_amount DESC, sort_order DESC, created_at DESC, id DESC")
+		return query.Order(displayPriceExpr + " DESC, sort_order DESC, created_at DESC, id DESC")
 	default:
 		return query.Order("sort_order DESC, created_at DESC")
 	}
+}
+
+func productDisplayPriceExpression(strategy string) string {
+	if strings.EqualFold(strings.TrimSpace(strategy), productcontract.DisplayPriceStrategyMinSKU) {
+		return "COALESCE((SELECT MIN(ps.price_amount) FROM product_skus ps WHERE ps.product_id = products.id AND ps.deleted_at IS NULL AND ps.is_active AND ps.price_amount > 0), products.price_amount)"
+	}
+	return "COALESCE((SELECT ps.price_amount FROM product_skus ps WHERE ps.product_id = products.id AND ps.deleted_at IS NULL AND ps.is_active ORDER BY ps.sort_order DESC, ps.id ASC LIMIT 1), products.price_amount)"
 }
 
 func applyStockStatusFilter(query *gorm.DB, status string, lowStockThreshold int) *gorm.DB {

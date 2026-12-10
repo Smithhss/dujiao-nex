@@ -30,10 +30,10 @@ type publicProductAdapter struct {
 
 func (adapter publicProductAdapter) ListPublicForTenant(
 	tenant reseller.TenantContext,
-	categoryID, search, sort string,
+	categoryID, search, sort, displayPriceStrategy string,
 	page, pageSize int,
 ) ([]productdomain.Product, int64, error) {
-	return adapter.products.ListPublicForTenant(tenant, adapter.hidden, categoryID, search, sort, page, pageSize)
+	return adapter.products.ListPublicForTenant(tenant, adapter.hidden, categoryID, search, sort, displayPriceStrategy, page, pageSize)
 }
 
 func (adapter publicProductAdapter) GetPublicBySlugForTenant(
