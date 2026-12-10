@@ -10,6 +10,8 @@ export interface UseProductListOptions {
   categoryRouteName?: string
 }
 
+export type ProductSort = '' | 'price_asc' | 'price_desc'
+
 export function useProductList(options: UseProductListOptions = {}) {
   const {
     pageSize: defaultPageSize = 20,
@@ -25,6 +27,7 @@ export function useProductList(options: UseProductListOptions = {}) {
   const categories = ref<PublicCategory[]>([])
   const selectedCategory = ref<number | null>(null)
   const searchQuery = ref('')
+  const sortBy = ref<ProductSort>('')
   const currentPage = ref(1)
   const pageSize = ref(defaultPageSize)
   const totalPages = ref(0)
@@ -97,6 +100,9 @@ export function useProductList(options: UseProductListOptions = {}) {
       const keyword = searchQuery.value.trim()
       if (keyword) {
         params.search = keyword
+      }
+      if (sortBy.value) {
+        params.sort = sortBy.value
       }
       const response = await productAPI.list(params)
       products.value = response.data.data || []
@@ -183,6 +189,12 @@ export function useProductList(options: UseProductListOptions = {}) {
     debouncedLoadProducts()
   })
 
+  watch(sortBy, () => {
+    if (initializing) return
+    currentPage.value = 1
+    debouncedLoadProducts()
+  })
+
   watch(
     () => route.params.slug,
     () => {
@@ -211,6 +223,7 @@ export function useProductList(options: UseProductListOptions = {}) {
     categories,
     selectedCategory,
     searchQuery,
+    sortBy,
     currentPage,
     pageSize,
     totalPages,

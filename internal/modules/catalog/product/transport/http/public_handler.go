@@ -29,7 +29,7 @@ const publicRelatedPostsLimit = 6
 
 // PublicProductQueries 是公开商品列表/详情所需的最小用例接口。
 type PublicProductQueries interface {
-	ListPublicForTenant(tenant reseller.TenantContext, categoryID, search string, page, pageSize int) ([]productdomain.Product, int64, error)
+	ListPublicForTenant(tenant reseller.TenantContext, categoryID, search, sort string, page, pageSize int) ([]productdomain.Product, int64, error)
 	GetPublicBySlugForTenant(tenant reseller.TenantContext, slug string) (*productdomain.Product, error)
 	ApplyAutoStockCounts(products []productdomain.Product) error
 }
@@ -132,9 +132,10 @@ func (h *PublicHandler) GetProducts(c *gin.Context) {
 	page, pageSize := ginutil.ParsePagination(c)
 	categoryID := c.Query("category_id")
 	search := strings.TrimSpace(c.Query("search"))
+	sort := strings.TrimSpace(c.Query("sort"))
 	tenant := tenantFromRequest(c)
 
-	products, total, err := h.products.ListPublicForTenant(tenant, categoryID, search, page, pageSize)
+	products, total, err := h.products.ListPublicForTenant(tenant, categoryID, search, sort, page, pageSize)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.product_fetch_failed", err)
 		return

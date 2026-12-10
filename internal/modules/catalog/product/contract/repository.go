@@ -13,6 +13,7 @@ import (
 type ListFilter struct {
 	Page               int
 	PageSize           int
+	Sort               string
 	CategoryID         string
 	CategoryIDs        []uint
 	ExcludeProductIDs  []uint

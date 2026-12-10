@@ -114,11 +114,22 @@ func (r *ProductStore) List(filter productcontract.ListFilter) ([]productdomain.
 
 	query = gormutil.ApplyPagination(query, filter.Page, filter.PageSize)
 
-	if err := query.Order("sort_order DESC, created_at DESC").Find(&products).Error; err != nil {
+	if err := applyProductOrder(query, filter.Sort).Find(&products).Error; err != nil {
 		return nil, 0, err
 	}
 
 	return products, total, nil
+}
+
+func applyProductOrder(query *gorm.DB, sort string) *gorm.DB {
+	switch strings.ToLower(strings.TrimSpace(sort)) {
+	case "price_asc":
+		return query.Order("price_amount ASC, sort_order DESC, created_at DESC, id DESC")
+	case "price_desc":
+		return query.Order("price_amount DESC, sort_order DESC, created_at DESC, id DESC")
+	default:
+		return query.Order("sort_order DESC, created_at DESC")
+	}
 }
 
 func applyStockStatusFilter(query *gorm.DB, status string, lowStockThreshold int) *gorm.DB {

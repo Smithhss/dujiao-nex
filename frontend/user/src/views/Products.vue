@@ -147,6 +147,25 @@
             </div>
           </div>
 
+          <div class="mb-4 flex items-center justify-between gap-3">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {{ t('products.sortLabel') }}
+            </p>
+            <label class="relative block">
+              <span class="sr-only">{{ t('products.sortLabel') }}</span>
+              <ArrowUpDown class="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <select
+                v-model="sortBy"
+                class="h-9 appearance-none rounded-full border border-black/[0.07] bg-card pl-9 pr-9 text-[12px] font-semibold text-foreground outline-none transition hover:border-black/[0.12] focus:border-black/[0.16] focus:ring-4 focus:ring-black/[0.04] dark:border-white/10 dark:bg-card dark:focus:ring-white/[0.06]"
+              >
+                <option value="">{{ t('products.sortDefault') }}</option>
+                <option value="price_asc">{{ t('products.sortPriceAsc') }}</option>
+                <option value="price_desc">{{ t('products.sortPriceDesc') }}</option>
+              </select>
+              <ChevronDown class="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            </label>
+          </div>
+
       <div v-if="loading" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 xl:gap-5">
         <div v-for="i in 8" :key="i" class="overflow-hidden rounded-[18px] bg-card ring-1 ring-black/[0.04] dark:ring-white/[0.06] sm:rounded-[24px]">
           <div class="aspect-[1.06/1] animate-pulse bg-secondary sm:aspect-[1.14/1]"></div>
@@ -215,7 +234,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
+import { ArrowUpDown, ChevronDown, PackageOpen, Search, SearchX, X } from 'lucide-vue-next'
 import { useProductList } from '../composables/useProductList'
 import { usePageSeo } from '../composables/usePageSeo'
 import { useLocalized } from '../composables/useProduct'
@@ -240,6 +259,7 @@ const {
   products,
   selectedCategory,
   searchQuery,
+  sortBy,
   currentPage,
   totalPages,
   categoryGroups,

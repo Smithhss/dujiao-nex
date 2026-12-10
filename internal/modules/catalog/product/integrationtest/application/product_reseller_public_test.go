@@ -171,7 +171,7 @@ func TestProductServiceListPublicForTenantExcludesResellerHiddenProductsBeforePa
 	createResellerPublicSetting(t, db, resellerdomain.ProductSetting{ResellerID: profile.ID, ProductID: partialSKUHidden.ID, SKUID: partialHiddenSKUs[0].ID, IsListed: false, PricingMode: resellerdomain.PricingModeInherit})
 
 	tenant := reseller.ResellerTenantContext("shop.example.test", profile.ID, owner.ID, "shop.example.test")
-	rows, total, err := svc.Read.ListPublicForTenant(tenant, resellerRepo, "", "", 1, 20)
+	rows, total, err := svc.Read.ListPublicForTenant(tenant, resellerRepo, "", "", "", 1, 20)
 	if err != nil {
 		t.Fatalf("ListPublicForTenant failed: %v", err)
 	}

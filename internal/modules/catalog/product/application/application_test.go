@@ -86,6 +86,7 @@ func TestListPublicForTenantBuildsVisibilityFilterBeforePagination(t *testing.T)
 		hiddenProductRepositoryStub{ids: []uint{7, 8}},
 		"10",
 		"keyword",
+		"",
 		2,
 		20,
 	)
@@ -115,7 +116,7 @@ func TestQueryServiceUsesProductContractErrors(t *testing.T) {
 		t.Fatalf("GetPublicBySlug want contract not-found error, got %v", err)
 	}
 	resellerID := uint(9)
-	if _, _, err := service.ListPublicForTenant(resellercontract.TenantContext{ResellerID: &resellerID}, nil, "", "", 1, 20); !errors.Is(err, productcontract.ErrResellerProductNotListed) {
+	if _, _, err := service.ListPublicForTenant(resellercontract.TenantContext{ResellerID: &resellerID}, nil, "", "", "", 1, 20); !errors.Is(err, productcontract.ErrResellerProductNotListed) {
 		t.Fatalf("ListPublicForTenant want contract not-listed error, got %v", err)
 	}
 }
