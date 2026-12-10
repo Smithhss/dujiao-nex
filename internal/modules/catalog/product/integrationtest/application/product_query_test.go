@@ -54,7 +54,7 @@ func TestProductServiceListPublicIncludesChildProductsForParentCategory(t *testi
 		t.Fatalf("create child product failed: %v", err)
 	}
 
-	products, total, err := svc.Read.ListPublic(strconv.FormatUint(uint64(parent.ID), 10), "", 1, 20)
+	products, total, err := svc.Read.ListPublic(strconv.FormatUint(uint64(parent.ID), 10), "", "", 1, 20)
 	if err != nil {
 		t.Fatalf("list public products failed: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestProductServiceListPublicSortOrderDescending(t *testing.T) {
 		t.Fatalf("create low sort product failed: %v", err)
 	}
 
-	rows, total, err := svc.Read.ListPublic("", "", 1, 20)
+	rows, total, err := svc.Read.ListPublic("", "", "", 1, 20)
 	if err != nil {
 		t.Fatalf("list public products failed: %v", err)
 	}
@@ -113,6 +113,58 @@ func TestProductServiceListPublicSortOrderDescending(t *testing.T) {
 	}
 	if rows[0].Slug != "high-sort-product" || rows[1].Slug != "low-sort-product" {
 		t.Fatalf("expected high sort_order first, got %s then %s", rows[0].Slug, rows[1].Slug)
+	}
+}
+
+func TestProductServiceListPublicSortsByPrice(t *testing.T) {
+	svc, db := newProductServiceForTest(t)
+
+	category := categorydomain.Category{
+		Slug:     "price-sort-test",
+		NameJSON: jsonmap.JSON{"zh-CN": "price-sort-test"},
+		IsActive: true,
+	}
+	if err := db.Create(&category).Error; err != nil {
+		t.Fatalf("create category failed: %v", err)
+	}
+
+	for _, item := range []struct {
+		slug  string
+		price int64
+	}{
+		{slug: "price-30", price: 30},
+		{slug: "price-10", price: 10},
+		{slug: "price-20", price: 20},
+	} {
+		product := productdomain.Product{
+			CategoryID:  category.ID,
+			Slug:        item.slug,
+			TitleJSON:   jsonmap.JSON{"zh-CN": item.slug},
+			PriceAmount: money.FromDecimal(decimal.NewFromInt(item.price)),
+			IsActive:    true,
+		}
+		if err := db.Create(&product).Error; err != nil {
+			t.Fatalf("create product %s failed: %v", item.slug, err)
+		}
+	}
+
+	ascending, total, err := svc.Read.ListPublic("", "", "price_asc", 1, 20)
+	if err != nil {
+		t.Fatalf("list price ascending failed: %v", err)
+	}
+	if total != 3 {
+		t.Fatalf("expected total=3, got %d", total)
+	}
+	if ascending[0].Slug != "price-10" || ascending[1].Slug != "price-20" || ascending[2].Slug != "price-30" {
+		t.Fatalf("unexpected ascending order: %s, %s, %s", ascending[0].Slug, ascending[1].Slug, ascending[2].Slug)
+	}
+
+	descending, _, err := svc.Read.ListPublic("", "", "price_desc", 1, 20)
+	if err != nil {
+		t.Fatalf("list price descending failed: %v", err)
+	}
+	if descending[0].Slug != "price-30" || descending[1].Slug != "price-20" || descending[2].Slug != "price-10" {
+		t.Fatalf("unexpected descending order: %s, %s, %s", descending[0].Slug, descending[1].Slug, descending[2].Slug)
 	}
 }
 
@@ -163,7 +215,7 @@ func TestProductServiceListPublicSortsSKUsDescending(t *testing.T) {
 		t.Fatalf("create low sort sku failed: %v", err)
 	}
 
-	rows, total, err := svc.Read.ListPublic("", "", 1, 20)
+	rows, total, err := svc.Read.ListPublic("", "", "", 1, 20)
 	if err != nil {
 		t.Fatalf("list public products failed: %v", err)
 	}

@@ -154,7 +154,7 @@ type CategoryRepository interface {
 
 type ProductService interface {
 	ListPublicExact(categoryID string, page, pageSize int) ([]productdomain.Product, int64, error)
-	ListPublic(categoryID, search string, page, pageSize int) ([]productdomain.Product, int64, error)
+	ListPublic(categoryID, search, sort string, page, pageSize int) ([]productdomain.Product, int64, error)
 	ApplyAutoStockCounts(products []productdomain.Product) error
 }
 

@@ -1,18 +1,7 @@
 <template>
   <span :class="shellClass" aria-hidden="true">
-    <span class="pointer-events-none absolute inset-0 bg-[linear-gradient(145deg,rgba(255,255,255,0.92),rgba(255,255,255,0)_56%)]"></span>
-    <span class="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/60 dark:ring-white/[0.04]"></span>
-    <img
-      v-if="image && !imageFailed"
-      :src="image"
-      :alt="label"
-      loading="lazy"
-      class="relative z-10 h-full w-full object-contain"
-      :class="imagePaddingClass"
-      @error="imageFailed = true"
-    />
     <svg
-      v-else-if="brandPath"
+      v-if="brandPath"
       class="relative z-10"
       :class="iconClass"
       viewBox="0 0 24 24"
@@ -23,6 +12,15 @@
     >
       <path :d="brandPath" />
     </svg>
+    <img
+      v-else-if="image && !imageFailed"
+      :src="image"
+      :alt="label"
+      loading="lazy"
+      class="relative z-10 h-full w-full object-contain"
+      :class="imagePaddingClass"
+      @error="imageFailed = true"
+    />
     <component
       :is="iconComponent"
       v-else
@@ -65,11 +63,11 @@ const normalizedLabel = computed(() => props.label.trim().toLowerCase())
 const tone = computed(() => {
   const label = normalizedLabel.value
   if (!label || label.includes('全部') || label.includes('all')) return 'neutral'
-  if (label.includes('gpt') || label.includes('chat') || label.includes('openai')) return 'green'
-  if (label.includes('grok')) return 'slate'
-  if (label.includes('claude')) return 'amber'
-  if (label.includes('gemini')) return 'blue'
-  if (label.includes('api') || label.includes('codex')) return 'teal'
+  if (label.includes('gpt') || label.includes('chat') || label.includes('openai') || label.includes('codex')) return 'mono'
+  if (label.includes('grok') || label.includes('xai')) return 'mono'
+  if (label.includes('claude') || label.includes('anthropic')) return 'claude'
+  if (label.includes('gemini')) return 'gemini'
+  if (label.includes('api')) return 'teal'
   if (label.includes('midjourney') || label.includes('suno')) return 'red'
   if (label.includes('apple')) return 'neutral'
   if (label.includes('cursor')) return 'violet'
@@ -107,12 +105,11 @@ const shellClass = computed(() => {
   }
   const tones: Record<string, string> = {
     neutral: 'bg-[linear-gradient(150deg,#f7f8fa,#eceff3)] text-[#2a2d31] ring-black/[0.06] dark:bg-[linear-gradient(150deg,#2b2d31,#202226)] dark:text-white/85 dark:ring-white/10',
-    blue: 'bg-[linear-gradient(150deg,#f0f8ff,#e3f1ff)] text-[#1677c8] ring-[#1677c8]/10 dark:bg-[linear-gradient(150deg,#12344d,#0f293d)] dark:text-[#7cc7ff] dark:ring-[#7cc7ff]/15',
+    mono: 'bg-white text-[#0d0d0d] ring-black/[0.08] dark:bg-[#1c1c1e] dark:text-white dark:ring-white/10',
+    claude: 'bg-[#F0EEE6] text-[#D97757] ring-[#D97757]/15 dark:bg-[#2A211D] dark:text-[#E8A087] dark:ring-[#D97757]/25',
+    gemini: 'bg-white text-[#4285F4] ring-[#4285F4]/15 dark:bg-[#101827] dark:text-[#8AB4F8] dark:ring-[#8AB4F8]/25',
     red: 'bg-[linear-gradient(150deg,#fff5f3,#ffe9e5)] text-[#df3328] ring-[#df3328]/10 dark:bg-[linear-gradient(150deg,#46201d,#351918)] dark:text-[#ff8981] dark:ring-[#ff8981]/15',
-    amber: 'bg-[linear-gradient(150deg,#fffaf0,#fff0cf)] text-[#b77900] ring-[#b77900]/10 dark:bg-[linear-gradient(150deg,#3a2d14,#2d230f)] dark:text-[#f4c967] dark:ring-[#f4c967]/15',
     teal: 'bg-[linear-gradient(150deg,#f1fcf7,#def7ea)] text-[#128a57] ring-[#128a57]/10 dark:bg-[linear-gradient(150deg,#123b2a,#0e2d21)] dark:text-[#72dfa8] dark:ring-[#72dfa8]/15',
-    green: 'bg-[linear-gradient(150deg,#f0fbf5,#dcf6e7)] text-[#0f8f5f] ring-[#0f8f5f]/10 dark:bg-[linear-gradient(150deg,#123b2a,#0e2d21)] dark:text-[#72dfa8] dark:ring-[#72dfa8]/15',
-    slate: 'bg-[linear-gradient(150deg,#f6f7f9,#e8eaee)] text-[#33373d] ring-black/[0.06] dark:bg-[linear-gradient(150deg,#2a2c30,#1f2125)] dark:text-white/80 dark:ring-white/10',
     violet: 'bg-[linear-gradient(150deg,#f7f4ff,#eae4ff)] text-[#6d53d3] ring-[#6d53d3]/10 dark:bg-[linear-gradient(150deg,#2a2342,#211c34)] dark:text-[#c4b5fd] dark:ring-[#c4b5fd]/15',
   }
   const variantClass = props.variant === 'tile'
@@ -121,13 +118,18 @@ const shellClass = computed(() => {
   return ['relative inline-grid flex-none place-items-center overflow-hidden', sizes[props.size], tones[tone.value], variantClass].join(' ')
 })
 
-const iconClass = computed(() => ({
-  xs: 'h-3.5 w-3.5',
-  sm: 'h-5 w-5',
-  md: 'h-[25px] w-[25px]',
-  lg: 'h-8 w-8',
-  xl: 'h-14 w-14 sm:h-[72px] sm:w-[72px]',
-}[props.size]))
+const iconClass = computed(() => {
+  const sizeClass = {
+    xs: 'h-3.5 w-3.5',
+    sm: 'h-5 w-5',
+    md: 'h-[25px] w-[25px]',
+    lg: 'h-8 w-8',
+    xl: 'h-14 w-14 sm:h-[72px] sm:w-[72px]',
+  }[props.size]
+  return normalizedLabel.value.includes('codex')
+    ? `${sizeClass} scale-[1.35]`
+    : sizeClass
+})
 
 const imagePaddingClass = computed(() => ({
   xs: 'p-1',
