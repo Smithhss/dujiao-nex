@@ -675,6 +675,71 @@ func TestSyncConnectionStockKeepsMappingWhenFullSyncIncomplete(t *testing.T) {
 	}
 }
 
+func TestSyncConnectionStockTargetedUsesGetProduct(t *testing.T) {
+	var listCalled, getCalled bool
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/upstream/products":
+			listCalled = true
+			http.Error(w, "targeted sync must not list products", http.StatusInternalServerError)
+		case "/api/v1/upstream/products/101":
+			getCalled = true
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok": true,
+				"product": upstream.UpstreamProduct{
+					ID:              101,
+					Title:           jsonmap.JSON{"zh-CN": "映射测试商品"},
+					PriceAmount:     "10.00",
+					Currency:        "CNY",
+					FulfillmentType: constants.FulfillmentTypeUpstream,
+					IsActive:        true,
+					SKUs: []upstream.UpstreamSKU{
+						{ID: 201, SKUCode: "SKU-A", PriceAmount: "12.00", StockQuantity: 42, IsActive: true},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}
+
+	svc, db, mapping, cleanup := setupMappingWithUpstreamHandler(t,
+		"file:sync_targeted_get_product?mode=memory&cache=shared",
+		handler,
+	)
+	defer cleanup()
+
+	if err := svc.SyncConnectionStockTargeted(mapping.ConnectionID, []mappingdomain.Mapping{*mapping}); err != nil {
+		t.Fatalf("targeted sync returned error: %v", err)
+	}
+	if listCalled {
+		t.Fatal("targeted sync must not call ListProducts")
+	}
+	if !getCalled {
+		t.Fatal("targeted sync must call GetProduct")
+	}
+
+	var got mappingdomain.Mapping
+	if err := db.First(&got, mapping.ID).Error; err != nil {
+		t.Fatalf("reload mapping failed: %v", err)
+	}
+	if got.UpstreamStatus != mappingdomain.UpstreamStatusActive {
+		t.Fatalf("expected upstream_status=active, got %q", got.UpstreamStatus)
+	}
+	if got.LastSyncedAt == nil {
+		t.Fatal("expected last_synced_at to be set")
+	}
+
+	var skuMapping mappingdomain.SKUMapping
+	if err := db.Where("product_mapping_id = ? AND upstream_sku_id = ?", mapping.ID, 201).First(&skuMapping).Error; err != nil {
+		t.Fatalf("reload sku mapping failed: %v", err)
+	}
+	if skuMapping.UpstreamStock != 42 {
+		t.Fatalf("expected upstream_stock=42, got %d", skuMapping.UpstreamStock)
+	}
+}
+
 func TestEnsureUpstreamStockReturnsNilWhenCachedStockSufficient(t *testing.T) {
 	// 缓存库存=100，下单需要 1 → 直接放行，不应触发上游调用
 	var callCount int
