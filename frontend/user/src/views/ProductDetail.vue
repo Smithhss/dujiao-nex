@@ -102,7 +102,7 @@
                     {{ getStockStatusLabel(product) }}
                   </span>
                   <span class="inline-flex items-center gap-1.5">
-                    <component :is="product.fulfillment_type === 'auto' ? Zap : Pencil" class="h-3.5 w-3.5" />
+                    <component :is="['auto', 'upstream'].includes(product.fulfillment_type) ? Zap : Pencil" class="h-3.5 w-3.5" />
                     {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
                   </span>
                   <span class="inline-flex items-center gap-1.5">

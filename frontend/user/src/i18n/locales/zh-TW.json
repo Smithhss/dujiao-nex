@@ -6,6 +6,7 @@
     "success": "成功",
     "confirm": "確認",
     "cancel": "取消",
+    "close": "關閉",
     "viewDetails": "查看詳情",
     "learnMore": "了解更多",
     "scroll": "捲動",
@@ -230,7 +231,8 @@
     },
     "fulfillmentType": {
       "manual": "人工交付",
-      "auto": "自動交付"
+      "auto": "自動交付",
+      "upstream": "自動發貨"
     },
     "filter": "篩選",
     "closeFilter": "關閉篩選",
@@ -284,6 +286,8 @@
   },
   "quickBuy": {
     "title": "快速購買",
+    "unitPrice": "單價",
+    "total": "合計",
     "selectSku": "選擇規格",
     "quantity": "數量",
     "stock": "庫存",
@@ -1765,7 +1769,8 @@
     "instructionsTitle": "使用說明",
     "fulfillmentTypes": {
       "manual": "人工交付",
-      "auto": "自動交付"
+      "auto": "自動交付",
+      "upstream": "上游自動交付"
     },
     "fulfillmentStatuses": {
       "pending": "待交付",

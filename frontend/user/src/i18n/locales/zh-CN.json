@@ -6,6 +6,7 @@
     "success": "成功",
     "confirm": "确认",
     "cancel": "取消",
+    "close": "关闭",
     "viewDetails": "查看详情",
     "learnMore": "了解更多",
     "scroll": "滚动",
@@ -230,7 +231,8 @@
     },
     "fulfillmentType": {
       "manual": "人工交付",
-      "auto": "自动交付"
+      "auto": "自动交付",
+      "upstream": "自动发货"
     },
     "filter": "筛选",
     "closeFilter": "关闭筛选",
@@ -1718,7 +1720,8 @@
     "instructionsTitle": "使用说明",
     "fulfillmentTypes": {
       "manual": "人工交付",
-      "auto": "自动交付"
+      "auto": "自动交付",
+      "upstream": "上游自动交付"
     },
     "fulfillmentStatuses": {
       "pending": "待交付",
@@ -1801,6 +1804,8 @@
   },
   "quickBuy": {
     "title": "快速购买",
+    "unitPrice": "单价",
+    "total": "合计",
     "selectSku": "选择规格",
     "quantity": "数量",
     "stock": "库存",
