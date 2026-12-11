@@ -414,11 +414,13 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 		go func(connID uint, connMappings []mappingdomain.Mapping) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			connCtx, cancel := context.WithTimeout(ctx, syncConnectionTimeout(len(connMappings)))
+			defer cancel()
 			var err error
 			if len(connMappings) <= targetedSyncMappingThreshold {
-				err = s.SyncConnectionStockTargeted(connID, connMappings)
+				err = s.SyncConnectionStockTargetedContext(connCtx, connID, connMappings)
 			} else {
-				err = s.SyncConnectionStock(connID, connMappings, cfg.SyncPageSize, cfg.SyncMaxPages)
+				err = s.SyncConnectionStockContext(connCtx, connID, connMappings, cfg.SyncPageSize, cfg.SyncMaxPages)
 			}
 			if err != nil {
 				mu.Lock()
@@ -556,6 +558,25 @@ const fullSyncIntervalSyncMultiplier = 3
 // 避免为少量映射翻页拉取整个上游目录。
 const targetedSyncMappingThreshold = 50
 
+// 同步总超时：单商品 20s 请求预算，加上建连与写库余量；
+// 每个连接下限 2 分钟、上限 10 分钟，避免个别上游卡住整轮定时任务。
+const (
+	syncMappingTimeout         = 20 * time.Second
+	syncConnectionTimeoutFloor = 2 * time.Minute
+	syncConnectionTimeoutCeil  = 10 * time.Minute
+)
+
+func syncConnectionTimeout(mappingCount int) time.Duration {
+	timeout := time.Duration(mappingCount) * (syncMappingTimeout + 5*time.Second)
+	if timeout < syncConnectionTimeoutFloor {
+		return syncConnectionTimeoutFloor
+	}
+	if timeout > syncConnectionTimeoutCeil {
+		return syncConnectionTimeoutCeil
+	}
+	return timeout
+}
+
 // computeFullSyncInterval 计算当前强制全量同步间隔，跟随后台配置的同步间隔联动。
 // 保证 ≥ 24h，避免用户把同步间隔调到 30h 时全量阈值（24h）反而每次都触发。
 func (s *Service) computeFullSyncInterval() time.Duration {
@@ -580,8 +601,12 @@ func (s *Service) syncMappingsIndividually(ctx context.Context, conn *siteconnec
 	errs := make([]error, 0)
 
 	for i := range connMappings {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			errs = append(errs, fmt.Errorf("targeted sync stopped after %d/%d mappings: %w", i, len(connMappings), ctxErr))
+			break
+		}
 		mapping := &connMappings[i]
-		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		reqCtx, cancel := context.WithTimeout(ctx, syncMappingTimeout)
 		upProduct, err := adapter.GetProduct(reqCtx, mapping.UpstreamProductID)
 		cancel()
 
@@ -624,6 +649,11 @@ func (s *Service) syncMappingsIndividually(ctx context.Context, conn *siteconnec
 
 // SyncConnectionStockTargeted 按连接逐个拉取映射商品并同步。
 func (s *Service) SyncConnectionStockTargeted(connectionID uint, connMappings []mappingdomain.Mapping) error {
+	return s.SyncConnectionStockTargetedContext(context.Background(), connectionID, connMappings)
+}
+
+// SyncConnectionStockTargetedContext 与 SyncConnectionStockTargeted 相同，但由调用方控制总超时。
+func (s *Service) SyncConnectionStockTargetedContext(ctx context.Context, connectionID uint, connMappings []mappingdomain.Mapping) error {
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil || conn == nil {
 		return fmt.Errorf("get connection %d: %w", connectionID, err)
@@ -632,11 +662,16 @@ func (s *Service) SyncConnectionStockTargeted(connectionID uint, connMappings []
 	if err != nil {
 		return fmt.Errorf("get adapter for connection %d: %w", connectionID, err)
 	}
-	return s.syncMappingsIndividually(context.Background(), conn, adapter, connMappings)
+	return s.syncMappingsIndividually(ctx, conn, adapter, connMappings)
 }
 
 // SyncConnectionStock 按连接批量同步：一次 ListProducts 拉取所有商品，内存匹配映射
 func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingdomain.Mapping, pageSize int, maxPages int) error {
+	return s.SyncConnectionStockContext(context.Background(), connectionID, connMappings, pageSize, maxPages)
+}
+
+// SyncConnectionStockContext 与 SyncConnectionStock 相同，但由调用方控制总超时。
+func (s *Service) SyncConnectionStockContext(ctx context.Context, connectionID uint, connMappings []mappingdomain.Mapping, pageSize int, maxPages int) error {
 	conn, err := s.connections.GetByID(connectionID)
 	if err != nil || conn == nil {
 		return fmt.Errorf("get connection %d: %w", connectionID, err)
@@ -648,7 +683,7 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	}
 
 	// 读取上次同步时间用于增量同步
-	syncCtx := context.Background()
+	syncCtx := ctx
 	lastSyncKey := fmt.Sprintf("upstream:last_sync:%d", connectionID)
 	lastFullSyncKey := fmt.Sprintf("upstream:last_full_sync:%d", connectionID)
 	var updatedAfter *time.Time
@@ -689,6 +724,9 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	expectedTotal := 0
 	page := 1
 	for {
+		if err := syncCtx.Err(); err != nil {
+			return fmt.Errorf("sync connection %d stopped before page %d: %w", connectionID, page, err)
+		}
 		ctx, cancel := context.WithTimeout(syncCtx, 30*time.Second)
 		result, err := adapter.ListProducts(ctx, upstream.ListProductsOpts{
 			Page:            page,
@@ -758,6 +796,9 @@ func (s *Service) SyncConnectionStock(connectionID uint, connMappings []mappingd
 	now := time.Now()
 	isFullSync := updatedAfter == nil
 	for i := range connMappings {
+		if err := syncCtx.Err(); err != nil {
+			return fmt.Errorf("sync connection %d stopped after %d/%d mappings: %w", connectionID, i, len(connMappings), err)
+		}
 		mapping := &connMappings[i]
 		upProduct, ok := upstreamProducts[mapping.UpstreamProductID]
 		if !ok {

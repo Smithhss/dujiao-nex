@@ -6,6 +6,7 @@
     "success": "Success",
     "confirm": "Confirm",
     "cancel": "Cancel",
+    "close": "Close",
     "viewDetails": "View Details",
     "learnMore": "Learn More",
     "scroll": "Scroll",
@@ -230,7 +231,8 @@
     },
     "fulfillmentType": {
       "manual": "Manual delivery",
-      "auto": "Auto fulfillment"
+      "auto": "Auto fulfillment",
+      "upstream": "Automatic delivery"
     },
     "filter": "Filter",
     "closeFilter": "Close filter",
@@ -284,6 +286,8 @@
   },
   "quickBuy": {
     "title": "Quick Buy",
+    "unitPrice": "Unit price",
+    "total": "Total",
     "selectSku": "Select SKU",
     "quantity": "Quantity",
     "stock": "Stock",
@@ -1765,7 +1769,8 @@
     "instructionsTitle": "Usage instructions",
     "fulfillmentTypes": {
       "manual": "Manual",
-      "auto": "Auto"
+      "auto": "Auto",
+      "upstream": "Upstream auto delivery"
     },
     "fulfillmentStatuses": {
       "pending": "Pending",

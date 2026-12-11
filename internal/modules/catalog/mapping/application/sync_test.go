@@ -50,3 +50,16 @@ func TestComputeFullSyncIntervalWithoutSettings(t *testing.T) {
 		t.Fatalf("expected floor when settings=nil, got %v", got)
 	}
 }
+
+func TestSyncConnectionTimeoutBounds(t *testing.T) {
+	if got := syncConnectionTimeout(1); got != syncConnectionTimeoutFloor {
+		t.Fatalf("expected floor %v for 1 mapping, got %v", syncConnectionTimeoutFloor, got)
+	}
+	if got := syncConnectionTimeout(10000); got != syncConnectionTimeoutCeil {
+		t.Fatalf("expected ceil %v for many mappings, got %v", syncConnectionTimeoutCeil, got)
+	}
+	want := 10 * (syncMappingTimeout + 5*time.Second)
+	if got := syncConnectionTimeout(10); got != want {
+		t.Fatalf("expected scaled timeout %v, got %v", want, got)
+	}
+}

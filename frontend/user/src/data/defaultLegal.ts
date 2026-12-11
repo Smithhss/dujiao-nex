@@ -16,7 +16,7 @@ type LegalType = 'terms' | 'privacy'
 const documents: Record<LegalType, Record<string, LegalDocument>> = {
   terms: {
     'zh-CN': {
-      updated: '2026 年 12 月 5 日',
+      updated: '2026 年 12 月 12 日',
       summary: '本条款说明数字商品、账号与充值服务的购买、交付、使用及售后规则。下单前请重点阅读交付说明、售后边界和禁止行为。',
       sections: [
         {
@@ -50,11 +50,17 @@ const documents: Record<LegalType, Record<string, LegalDocument>> = {
         },
         {
           id: 'acceptance-after-sales',
-          title: '四、验收与售后',
+          title: '四、验收与售后规则',
           paragraphs: [
-            '收到数字商品后，请尽快完成验收并保留订单号、异常提示和相关截图。出现无法兑换、规格不符、重复扣款或商品描述明显不一致时，应在交付后 24 小时内联系客服。',
+            '收到数字商品后，请尽快完成验收并保留订单号、异常提示和相关截图。出现无法兑换、规格不符、重复扣款或商品描述明显不一致时，应在交付后 24 小时内通过订单页或客服渠道提交售后。',
             '数字商品具有即时交付、可复制和可消耗的特点。除商品存在质量问题、交付内容与描述不符，或法律另有强制性规定外，已完成交付、绑定、激活或使用的数字商品原则上不支持无理由退款。',
-            '因用户误购、填错账号或地区、设备不兼容、违反第三方平台规则、自行修改商品信息或向他人泄露凭证造成的损失，平台将尽力协助排查，但不承担当然退款责任。',
+          ],
+          bullets: [
+            '可退款情形：订单未交付或交付失败、卡密或兑换码无效且无法补发、商品规格或数量与页面描述不一致、重复扣款。核实后优先补发或换货，无法补发时按原支付方式退款。',
+            '不予退款情形：买家误购、填错账号或地区、设备或网络环境不兼容、自行修改或转卖凭证、违反第三方平台规则导致封禁或限制，以及商品页明确标注“不保证找回”“掉粉不售后”等风险提示的情形。',
+            '账号类商品以商品页标注的质保范围为准。未标注质保期的，交付后 24 小时内可提交可复现的登录或规格问题；超过时限，或凭证已被修改、绑定、转卖、共享的，按商品页规则处理。',
+            '售后处理：核实后优先补发或换货；无法补发时按原支付方式退回，到账时间以支付渠道为准。使用账户余额支付的，退款退回账户余额。',
+            '提交售后时请提供订单号、问题描述、可复现的截图或录屏，并保持凭证未被修改。恶意退款、拒付或伪造凭证的，平台有权拒绝售后并限制账号。',
           ],
         },
         {
@@ -96,7 +102,7 @@ const documents: Record<LegalType, Record<string, LegalDocument>> = {
       ],
     },
     'zh-TW': {
-      updated: '2026 年 12 月 5 日',
+      updated: '2026 年 12 月 12 日',
       summary: '本條款說明數位商品、帳號與儲值服務的購買、交付、使用及售後規則。下單前請重點閱讀交付說明、售後邊界和禁止行為。',
       sections: [
         {
@@ -130,11 +136,17 @@ const documents: Record<LegalType, Record<string, LegalDocument>> = {
         },
         {
           id: 'acceptance-after-sales',
-          title: '四、驗收與售後',
+          title: '四、驗收與售後規則',
           paragraphs: [
-            '收到數位商品後，請儘快完成驗收並保留訂單號、異常提示和相關截圖。出現無法兌換、規格不符、重複扣款或商品描述明顯不一致時，應在交付後 24 小時內聯絡客服。',
+            '收到數位商品後，請儘快完成驗收並保留訂單號、異常提示和相關截圖。出現無法兌換、規格不符、重複扣款或商品描述明顯不一致時，應在交付後 24 小時內透過訂單頁或客服管道提交售後。',
             '數位商品具有即時交付、可複製和可消耗的特點。除商品存在品質問題、交付內容與描述不符，或法律另有強制性規定外，已完成交付、綁定、啟用或使用的數位商品原則上不支援無理由退款。',
-            '因使用者誤購、填錯帳號或地區、裝置不相容、違反第三方平台規則、自行修改商品資訊或向他人洩露憑證造成的損失，平台將盡力協助排查，但不承擔當然退款責任。',
+          ],
+          bullets: [
+            '可退款情形：訂單未交付或交付失敗、卡密或兌換碼無效且無法補發、商品規格或數量與頁面描述不一致、重複扣款。核實後優先補發或換貨，無法補發時按原付款方式退款。',
+            '不予退款情形：買家誤購、填錯帳號或地區、裝置或網路環境不相容、自行修改或轉賣憑證、違反第三方平台規則導致封鎖或限制，以及商品頁明確標註「不保證找回」「掉粉不售後」等風險提示的情形。',
+            '帳號類商品以商品頁標註的保固範圍為準。未標註保固期的，交付後 24 小時內可提交可重現的登入或規格問題；超過時限，或憑證已被修改、綁定、轉賣、共享的，按商品頁規則處理。',
+            '售後處理：核實後優先補發或換貨；無法補發時按原付款方式退回，到帳時間以付款管道為準。使用帳戶餘額付款的，退款退回帳戶餘額。',
+            '提交售後時請提供訂單號、問題描述、可重現的截圖或錄影，並保持憑證未被修改。惡意退款、拒付或偽造憑證的，平台有權拒絕售後並限制帳號。',
           ],
         },
         {
@@ -176,7 +188,7 @@ const documents: Record<LegalType, Record<string, LegalDocument>> = {
       ],
     },
     'en-US': {
-      updated: 'December 5, 2026',
+      updated: 'December 12, 2026',
       summary: 'These terms explain how digital goods, accounts, and top-up services are purchased, delivered, used, and supported. Please review delivery details, after-sales limits, and prohibited conduct before ordering.',
       sections: [
         {
@@ -210,11 +222,17 @@ const documents: Record<LegalType, Record<string, LegalDocument>> = {
         },
         {
           id: 'acceptance-after-sales',
-          title: '4. Acceptance and After-Sales',
+          title: '4. Acceptance and After-Sales Rules',
           paragraphs: [
-            'Inspect digital goods promptly after delivery and retain the order number, error messages, and relevant screenshots. Contact support within 24 hours of delivery if a product cannot be redeemed, does not match its description, is charged more than once, or otherwise differs materially from what was purchased.',
+            'Inspect digital goods promptly after delivery and retain the order number, error messages, and relevant screenshots. If a product cannot be redeemed, does not match its description, is charged more than once, or otherwise differs materially from the listing, submit an after-sales request through the order page or support channel within 24 hours of delivery.',
             'Digital goods are delivered instantly and may be copied or consumed. Unless a product is defective, differs materially from its description, or applicable law requires otherwise, delivered, bound, activated, or used digital goods are generally not eligible for a change-of-mind refund.',
-            'We will make reasonable efforts to investigate losses caused by an incorrect purchase, wrong account or region, incompatible device, breach of a third-party platform rule, user modification of product information, or disclosure of credentials. Such circumstances do not automatically create an obligation to refund.',
+          ],
+          bullets: [
+            'Refundable cases: the order was not delivered or delivery failed, the code is invalid and cannot be replaced, the product or quantity materially differs from the listing, or the buyer was charged more than once. After verification we prioritize replacement or re-delivery, and refund through the original payment method if replacement is impossible.',
+            'Non-refundable cases: change of mind, wrong account or region entered by the buyer, incompatible device or network, user modification or resale of credentials, suspension or restriction caused by violating third-party platform rules, and cases expressly marked on the product page (for example, no recovery guarantee or no after-sales for follower loss).',
+            'Account products follow the warranty scope stated on the product page. If no warranty period is stated, reproducible login or specification issues may be reported within 24 hours of delivery. Claims after that window, or where credentials have been modified, bound, resold, or shared, are handled according to the product page rules.',
+            'After-sales handling: verified claims are handled by replacement or re-delivery first. If replacement is unavailable, the amount is refunded through the original payment method, subject to the payment channel processing time. Payments made from account balance are refunded to the balance.',
+            'To submit a claim, provide the order number, a description, and reproducible screenshots or screen recordings, and keep the credentials unchanged. We may reject claims and restrict accounts for malicious refunds, chargebacks, or forged evidence.',
           ],
         },
         {
