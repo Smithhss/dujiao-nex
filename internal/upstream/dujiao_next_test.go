@@ -12,19 +12,76 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
+)
+
+const (
+	testApiKey    = "test-api-key"
+	testApiSecret = "test-api-secret"
 )
 
 // newTestAdapter 构造一个指向 httptest 服务器的适配器。
 func newTestAdapter(t *testing.T, handler http.HandlerFunc) (*DujiaoNextAdapter, func()) {
+	return newTestAdapterWithProtocol(t, handler, constants.ConnectionProtocolDujiaoNext)
+}
+
+func newTestAdapterWithProtocol(t *testing.T, handler http.HandlerFunc, protocol string) (*DujiaoNextAdapter, func()) {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	conn := &siteconnectiondomain.Connection{
 		BaseURL:   server.URL,
-		ApiKey:    "test-key",
-		ApiSecret: "test-secret",
+		ApiKey:    testApiKey,
+		ApiSecret: testApiSecret,
+		Protocol:  protocol,
 	}
 	return NewDujiaoNextAdapter(conn, t.TempDir()), server.Close
+}
+
+// TestV1UsesLegacySignatureWithoutNonce 号铺等 OpenAPI 1.0 上游使用
+// METHOD\nPATH\nTIMESTAMP\nMD5(BODY) 签名，且不识别 Dujiao-Next-Nonce。
+func TestV1UsesLegacySignatureWithoutNonce(t *testing.T) {
+	var gotNonce string
+	signatureOK := false
+	adapter, closeFn := newTestAdapterWithProtocol(t, func(w http.ResponseWriter, r *http.Request) {
+		gotNonce = r.Header.Get(HeaderNonce)
+		ts, err := ParseTimestamp(r.Header.Get(HeaderTimestamp))
+		if err == nil {
+			raw, _ := io.ReadAll(r.Body)
+			signatureOK = Verify(testApiSecret, r.Method, r.URL.Path, r.Header.Get(HeaderSignature), ts, raw)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"site_name":"v1","protocol_version":"1.0","user_id":1,"balance":"0.00","currency":"CNY"}`))
+	}, constants.ConnectionProtocolDujiaoNextV1)
+	defer closeFn()
+
+	if _, err := adapter.Ping(context.Background()); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	if gotNonce != "" {
+		t.Fatalf("v1 不应发送 nonce，实际 %q", gotNonce)
+	}
+	if !signatureOK {
+		t.Fatal("v1 签名校验失败")
+	}
+}
+
+// TestV1ListProductsAllowsPageSize100 号铺 v1 实现实际允许 page_size=100。
+func TestV1ListProductsAllowsPageSize100(t *testing.T) {
+	var gotQuery string
+	adapter, closeFn := newTestAdapterWithProtocol(t, func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"items":[],"total":0,"page":1,"page_size":100}`))
+	}, constants.ConnectionProtocolDujiaoNextV1)
+	defer closeFn()
+
+	if _, err := adapter.ListProducts(context.Background(), ListProductsOpts{Page: 1, PageSize: 200}); err != nil {
+		t.Fatalf("ListProducts(PageSize=200): %v", err)
+	}
+	if !strings.Contains(gotQuery, "page_size=100") {
+		t.Fatalf("v1 page_size 应被钳制为 100，实际 query=%s", gotQuery)
+	}
 }
 
 // TestRequestsUseExplicitUserAgent 上游经 Cloudflare 会拒绝 Go 默认 UA（1010）。

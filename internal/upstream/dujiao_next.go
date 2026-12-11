@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dujiao-next/internal/constants"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 
 	"github.com/dujiao-next/internal/logger"
@@ -84,8 +85,11 @@ func extractUpstreamErrorCode(err error) string {
 	return ""
 }
 
-// maxProductPageSize 上游文档 §6.1 规定 page_size 最大 50，超出会被上游拒绝。
-const maxProductPageSize = 50
+// 上游文档 §6.1 规定 page_size 最大 50；v1 兼容实现实际允许 100。
+const (
+	maxProductPageSize   = 50
+	maxProductPageSizeV1 = 100
+)
 
 // maxUpstreamOrderQuantity 上游文档 §7 规定单次下单数量上限 100。
 const maxUpstreamOrderQuantity = 100
@@ -100,6 +104,8 @@ type DujiaoNextAdapter struct {
 	apiSecret  string
 	uploadsDir string
 	client     *http.Client
+	// useV1 使用 OpenAPI 1.0 旧签名：MD5(body) 且不带 nonce。
+	useV1 bool
 	// limiter 按凭证（baseURL+apiKey 指纹）在包级注册表共享——
 	// 适配器每次调用都会新建，限速状态不能放在实例上。
 	limiter *connectionLimiter
@@ -116,6 +122,7 @@ func NewDujiaoNextAdapter(conn *siteconnectiondomain.Connection, uploadsDir stri
 		client: &http.Client{
 			Timeout: 30 * time.Second,
 		},
+		useV1:   conn.Protocol == constants.ConnectionProtocolDujiaoNextV1,
 		limiter: limiterFor(baseURL, conn.ApiKey),
 	}
 }
@@ -160,8 +167,12 @@ func (a *DujiaoNextAdapter) ListProducts(ctx context.Context, opts ListProductsO
 		page = 1
 	}
 	pageSize := opts.PageSize
-	if pageSize <= 0 || pageSize > maxProductPageSize {
-		pageSize = maxProductPageSize
+	pageSizeLimit := maxProductPageSize
+	if a.useV1 {
+		pageSizeLimit = maxProductPageSizeV1
+	}
+	if pageSize <= 0 || pageSize > pageSizeLimit {
+		pageSize = pageSizeLimit
 	}
 	path := fmt.Sprintf("/api/v1/upstream/products?page=%d&page_size=%d", page, pageSize)
 	if opts.UpdatedAfter != nil {
@@ -325,7 +336,12 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 
 	timestamp := time.Now().Unix()
 	nonce := uuid.NewString()
-	signature := SignV2(a.apiSecret, method, signPath, timestamp, nonce, bodyBytes)
+	signature := ""
+	if a.useV1 {
+		signature = Sign(a.apiSecret, strings.ToUpper(method), signPath, timestamp, bodyBytes)
+	} else {
+		signature = SignV2(a.apiSecret, method, signPath, timestamp, nonce, bodyBytes)
+	}
 
 	url := a.baseURL + path
 	var bodyReader io.Reader
@@ -340,7 +356,9 @@ func (a *DujiaoNextAdapter) doRequest(ctx context.Context, method, path string, 
 
 	req.Header.Set(HeaderApiKey, a.apiKey)
 	req.Header.Set(HeaderTimestamp, fmt.Sprintf("%d", timestamp))
-	req.Header.Set(HeaderNonce, nonce)
+	if !a.useV1 {
+		req.Header.Set(HeaderNonce, nonce)
+	}
 	req.Header.Set(HeaderSignature, signature)
 	req.Header.Set("User-Agent", upstreamUserAgent)
 	if bodyBytes != nil {

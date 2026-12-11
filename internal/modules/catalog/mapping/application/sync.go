@@ -395,6 +395,9 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 	// ── 按连接分组 ──
 	byConn := make(map[uint][]mappingdomain.Mapping)
 	for _, m := range mappings {
+		if m.Connection == nil || m.Connection.Status != constants.ConnectionStatusActive {
+			continue
+		}
 		byConn[m.ConnectionID] = append(byConn[m.ConnectionID], m)
 	}
 
@@ -411,7 +414,13 @@ func (s *Service) SyncAllStock(cfg settingsintegration.UpstreamSyncConfig) error
 		go func(connID uint, connMappings []mappingdomain.Mapping) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if err := s.SyncConnectionStock(connID, connMappings, cfg.SyncPageSize, cfg.SyncMaxPages); err != nil {
+			var err error
+			if len(connMappings) <= targetedSyncMappingThreshold {
+				err = s.SyncConnectionStockTargeted(connID, connMappings)
+			} else {
+				err = s.SyncConnectionStock(connID, connMappings, cfg.SyncPageSize, cfg.SyncMaxPages)
+			}
+			if err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()
@@ -543,6 +552,10 @@ const fullSyncIntervalFloor = 24 * time.Hour
 // 例如增量间隔=6h 时，全量间隔=max(24h, 6h*3)=24h；增量=12h 时，全量=max(24h, 36h)=36h。
 const fullSyncIntervalSyncMultiplier = 3
 
+// targetedSyncMappingThreshold 映射数量不超过该值时，逐个拉取映射商品，
+// 避免为少量映射翻页拉取整个上游目录。
+const targetedSyncMappingThreshold = 50
+
 // computeFullSyncInterval 计算当前强制全量同步间隔，跟随后台配置的同步间隔联动。
 // 保证 ≥ 24h，避免用户把同步间隔调到 30h 时全量阈值（24h）反而每次都触发。
 func (s *Service) computeFullSyncInterval() time.Duration {
@@ -559,6 +572,67 @@ func (s *Service) computeFullSyncInterval() time.Duration {
 		return scaled
 	}
 	return floor
+}
+
+// syncMappingsIndividually 逐个拉取映射商品并同步，适合映射数量较少的连接。
+func (s *Service) syncMappingsIndividually(ctx context.Context, conn *siteconnectiondomain.Connection, adapter upstream.Adapter, connMappings []mappingdomain.Mapping) error {
+	now := time.Now()
+	errs := make([]error, 0)
+
+	for i := range connMappings {
+		mapping := &connMappings[i]
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		upProduct, err := adapter.GetProduct(reqCtx, mapping.UpstreamProductID)
+		cancel()
+
+		if err != nil {
+			switch {
+			case errors.Is(err, upstream.ErrUpstreamProductDeleted):
+				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusDeleted, now)
+			case errors.Is(err, upstream.ErrUpstreamProductUnavailable):
+				_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			default:
+				errs = append(errs, fmt.Errorf("get upstream product %d: %w", mapping.UpstreamProductID, err))
+			}
+			continue
+		}
+		if upProduct == nil {
+			errs = append(errs, fmt.Errorf("get upstream product %d: empty response", mapping.UpstreamProductID))
+			continue
+		}
+		if !upProduct.IsActive {
+			_ = s.markUpstreamUnavailable(mapping, mappingdomain.UpstreamStatusInactive, now)
+			continue
+		}
+		s.syncProductFromData(mapping, conn, upProduct, &now)
+	}
+
+	if len(errs) == 0 {
+		timestamp := now.Format(time.RFC3339)
+		_ = cache.SetString(ctx, fmt.Sprintf("upstream:last_sync:%d", conn.ID), timestamp, 48*time.Hour)
+		_ = cache.SetString(ctx, fmt.Sprintf("upstream:last_full_sync:%d", conn.ID), timestamp, 7*24*time.Hour)
+	}
+
+	logger.Infow("sync_connection_stock_done",
+		"connection_id", conn.ID,
+		"mappings", len(connMappings),
+		"mode", "targeted",
+		"failed", len(errs),
+	)
+	return errors.Join(errs...)
+}
+
+// SyncConnectionStockTargeted 按连接逐个拉取映射商品并同步。
+func (s *Service) SyncConnectionStockTargeted(connectionID uint, connMappings []mappingdomain.Mapping) error {
+	conn, err := s.connections.GetByID(connectionID)
+	if err != nil || conn == nil {
+		return fmt.Errorf("get connection %d: %w", connectionID, err)
+	}
+	adapter, err := s.connections.GetAdapter(conn)
+	if err != nil {
+		return fmt.Errorf("get adapter for connection %d: %w", connectionID, err)
+	}
+	return s.syncMappingsIndividually(context.Background(), conn, adapter, connMappings)
 }
 
 // SyncConnectionStock 按连接批量同步：一次 ListProducts 拉取所有商品，内存匹配映射
