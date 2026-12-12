@@ -37,7 +37,8 @@ export function renderReleaseNotes(raw: string): string {
   const fragment = DOMPurify.sanitize(marked.parse(raw, { async: false }) as string, {
     ...RELEASE_NOTES_SANITIZE_CONFIG,
     RETURN_DOM_FRAGMENT: true,
-  })
+  }) as DocumentFragment | null
+  if (!fragment) return ''
   fragment.querySelectorAll('a[href]').forEach((anchor) => {
     anchor.setAttribute('target', '_blank')
     anchor.setAttribute('rel', 'noopener noreferrer')
