@@ -40,7 +40,6 @@
                   <span class="h-4 w-1 flex-none rounded-full bg-primary"></span>
                   <img v-if="group.categoryIcon" :src="getImageUrl(group.categoryIcon)" :alt="group.categoryName" loading="lazy" class="h-5 w-5 flex-none rounded object-cover" />
                   <span class="min-w-0 truncate text-sm font-bold text-foreground">{{ group.categoryName }}</span>
-                  <span class="flex-none text-xs text-muted-foreground">({{ group.products.length }})</span>
                 </div>
                 <div class="space-y-2">
                   <VaultProductListItem

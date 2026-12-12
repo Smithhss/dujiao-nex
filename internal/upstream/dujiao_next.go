@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,9 @@ const (
 
 // maxUpstreamOrderQuantity 上游文档 §7 规定单次下单数量上限 100。
 const maxUpstreamOrderQuantity = 100
+
+// maxUpstreamImageBytes 限制单张上游图片落盘大小，避免异常响应写满磁盘。
+const maxUpstreamImageBytes int64 = 10 << 20
 
 // upstreamUserAgent 避免 Cloudflare 将 Go 默认 UA 识别为自动化请求并返回 1010。
 const upstreamUserAgent = "dujiao-next-a-station/1.0"
@@ -253,12 +257,71 @@ func (a *DujiaoNextAdapter) CancelOrder(ctx context.Context, orderID uint) error
 	return nil
 }
 
+// resolveImageURL 只允许服务器代下上游自身域名下的图片，防止上游内容把下载器
+// 变成访问内网、云元数据或其他本地服务的 SSRF 跳板。外部图片会由导入层保留原 URL。
+func resolveImageURL(baseURL string, raw string) (string, error) {
+	base, err := url.Parse(baseURL)
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return "", fmt.Errorf("invalid upstream base URL")
+	}
+	fullURL := raw
+	if strings.HasPrefix(raw, "/") {
+		fullURL = strings.TrimRight(baseURL, "/") + raw
+	}
+
+	parsed, err := url.Parse(fullURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid image URL")
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", fmt.Errorf("image URL scheme is not allowed")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("image URL credentials are not allowed")
+	}
+	if !sameUpstreamHost(parsed, base) {
+		return "", fmt.Errorf("image URL host is not allowed")
+	}
+	return parsed.String(), nil
+}
+
+func sameUpstreamHost(candidate, base *url.URL) bool {
+	if !strings.EqualFold(candidate.Hostname(), base.Hostname()) {
+		return false
+	}
+	return effectivePort(candidate) == effectivePort(base)
+}
+
+func effectivePort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
+
+func safeImageExtension(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	path := rawURL
+	if err == nil {
+		path = parsed.Path
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	switch ext {
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".bmp":
+		return ext
+	default:
+		return ".jpg"
+	}
+}
+
 // DownloadImage 下载图片到本地
 func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) (string, error) {
-	// 相对路径转绝对 URL
-	fullURL := imageURL
-	if strings.HasPrefix(imageURL, "/") {
-		fullURL = a.baseURL + imageURL
+	fullURL, err := resolveImageURL(a.baseURL, imageURL)
+	if err != nil {
+		return "", fmt.Errorf("download image: %w", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
@@ -267,7 +330,19 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	}
 	req.Header.Set("User-Agent", upstreamUserAgent)
 
-	resp, err := a.client.Do(req)
+	// 下载沿用连接超时，但单独限制重定向目标：默认 client 会跟随
+	// 任意 3xx，攻击者可用上游域名跳转到内网或元数据地址。
+	imageClient := *a.client
+	imageClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("download image: too many redirects")
+		}
+		if _, err := resolveImageURL(a.baseURL, next.URL.String()); err != nil {
+			return fmt.Errorf("download image: redirect blocked: %w", err)
+		}
+		return nil
+	}
+	resp, err := imageClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("download image: %w", err)
 	}
@@ -276,16 +351,16 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("download image: status %d", resp.StatusCode)
 	}
+	if resp.ContentLength > maxUpstreamImageBytes {
+		return "", fmt.Errorf("download image: response too large")
+	}
+	contentType := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+	if contentType != "" && !strings.HasPrefix(contentType, "image/") && contentType != "application/octet-stream" {
+		return "", fmt.Errorf("download image: response is not an image")
+	}
 
 	// 确定文件扩展名
-	ext := filepath.Ext(imageURL)
-	if ext == "" || len(ext) > 6 {
-		ext = ".jpg"
-	}
-	// 去除 query string
-	if idx := strings.Index(ext, "?"); idx > 0 {
-		ext = ext[:idx]
-	}
+	ext := safeImageExtension(fullURL)
 
 	filename := uuid.New().String() + ext
 	dir := filepath.Join(a.uploadsDir, "upstream")
@@ -298,10 +373,29 @@ func (a *DujiaoNextAdapter) DownloadImage(ctx context.Context, imageURL string) 
 	if err != nil {
 		return "", fmt.Errorf("create file: %w", err)
 	}
-	defer f.Close()
 
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		return "", fmt.Errorf("write file: %w", err)
+	written, copyErr := io.Copy(f, io.LimitReader(resp.Body, maxUpstreamImageBytes+1))
+	closeErr := f.Close()
+	if copyErr != nil {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("write file: %w", copyErr)
+	}
+	if closeErr != nil {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("close file: %w", closeErr)
+	}
+	if written > maxUpstreamImageBytes {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("download image: response too large")
+	}
+
+	if err := ctx.Err(); err != nil {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("download image: %w", err)
+	}
+	if written == 0 {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("download image: empty response")
 	}
 
 	// 返回相对路径

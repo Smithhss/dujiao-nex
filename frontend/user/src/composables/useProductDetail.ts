@@ -625,9 +625,14 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
         jsonLd.category = getLocalizedText(product.value.category.name)
       }
 
+      const safeJsonLd = JSON.stringify(jsonLd)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+
       return [{
         type: 'application/ld+json',
-        innerHTML: JSON.stringify(jsonLd),
+        innerHTML: safeJsonLd,
       }]
     },
   })
