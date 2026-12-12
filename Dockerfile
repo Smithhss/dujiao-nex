@@ -29,7 +29,7 @@ RUN cd user  && pnpm run build
 
 # ---- 阶段 2：构建内嵌前端的 Go 二进制 ----
 # 版本必须 >= go.mod 的 go 指令，官方镜像默认 GOTOOLCHAIN=local 不会自动拉取更高工具链。
-FROM --platform=$BUILDPLATFORM golang:1.26.5-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -62,10 +62,15 @@ FROM alpine:latest
 WORKDIR /app
 
 RUN apk --no-cache add ca-certificates tzdata \
-    && mkdir -p /app/db /app/uploads /app/logs
+    && addgroup -g 1000 -S app \
+    && adduser -u 1000 -S -D -H -G app -h /app -s /sbin/nologin app \
+    && mkdir -p /app/db /app/uploads /app/logs \
+    && chown -R app:app /app/db /app/uploads /app/logs
 
 COPY --from=builder /out/dujiao-next /app/dujiao-next
 COPY config.yml.example /app/config.yml.example
+
+USER 1000:1000
 
 EXPOSE 8080
 
