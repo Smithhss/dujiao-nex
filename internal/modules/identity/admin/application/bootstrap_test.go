@@ -1,6 +1,7 @@
 package adminapplication
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -118,5 +119,21 @@ func TestInitDefaultAdminLeavesOtherExistingAdminsUnchanged(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("count = %d, want 1", count)
+	}
+}
+
+func TestInitDefaultAdminRequiresPasswordForEmptyDatabase(t *testing.T) {
+	store := newBootstrapStoreStub()
+
+	err := InitDefaultAdmin(store, "admin", "   ")
+	if !errors.Is(err, ErrBootstrapPasswordRequired) {
+		t.Fatalf("error = %v, want ErrBootstrapPasswordRequired", err)
+	}
+	count, countErr := store.Count()
+	if countErr != nil {
+		t.Fatalf("count: %v", countErr)
+	}
+	if count != 0 {
+		t.Fatalf("count = %d, want no administrator created", count)
 	}
 }

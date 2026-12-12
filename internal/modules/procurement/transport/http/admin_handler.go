@@ -65,6 +65,9 @@ func (h *AdminHandler) GetProcurementOrders(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeInternal, "error.procurement_fetch_failed", err)
 		return
 	}
+	for i := range orders {
+		orders[i].TruncateUpstreamPayload(procurementdomain.PayloadPreviewMaxLines)
+	}
 
 	pagination := response.BuildPagination(page, pageSize, total)
 	response.SuccessWithPage(c, orders, pagination)
