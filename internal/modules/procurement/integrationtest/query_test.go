@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,9 +14,11 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
+	procurementhttp "github.com/dujiao-next/internal/modules/procurement/transport/http"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
 	"github.com/dujiao-next/internal/shared/money"
 
+	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 )
 
@@ -48,6 +51,75 @@ func TestProcurementStoreExcludesSoftDeletedRows(t *testing.T) {
 	}
 	if stats[constants.ProcurementStatusAccepted] != 0 {
 		t.Fatalf("StatsByStatus counted soft-deleted row: %v", stats)
+	}
+}
+
+type procurementListServiceStub struct {
+	orders []procurementdomain.Order
+}
+
+func (s *procurementListServiceStub) List(procurementcontract.ListFilter) ([]procurementdomain.Order, int64, error) {
+	return s.orders, int64(len(s.orders)), nil
+}
+
+func (s *procurementListServiceStub) StatsByStatus(procurementcontract.ListFilter) (map[string]int64, error) {
+	return nil, nil
+}
+
+func (s *procurementListServiceStub) GetByID(uint) (*procurementdomain.Order, error) {
+	return nil, nil
+}
+
+func (s *procurementListServiceStub) FillParentOrderNo(*procurementdomain.Order) {}
+
+func (s *procurementListServiceStub) RetryManual(uint) error {
+	return nil
+}
+
+func (s *procurementListServiceStub) CancelManual(uint) error {
+	return nil
+}
+
+func TestGetProcurementOrdersTruncatesUpstreamPayload(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	lines := make([]string, procurementdomain.PayloadPreviewMaxLines+5)
+	for i := range lines {
+		lines[i] = "card-secret"
+	}
+	service := &procurementListServiceStub{
+		orders: []procurementdomain.Order{{
+			ID:              1,
+			UpstreamPayload: strings.Join(lines, "\n"),
+		}},
+	}
+	handler := procurementhttp.NewAdminHandler(service)
+	router := gin.New()
+	router.GET("/procurement-orders", handler.GetProcurementOrders)
+
+	req := httptest.NewRequest(http.MethodGet, "/procurement-orders", nil)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	var body struct {
+		Data []struct {
+			UpstreamPayload          string `json:"upstream_payload"`
+			UpstreamPayloadLineCount int    `json:"upstream_payload_line_count"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(body.Data) != 1 {
+		t.Fatalf("data length = %d, want 1", len(body.Data))
+	}
+	if body.Data[0].UpstreamPayloadLineCount != len(lines) {
+		t.Fatalf("line count = %d, want %d", body.Data[0].UpstreamPayloadLineCount, len(lines))
+	}
+	if got := len(strings.Split(body.Data[0].UpstreamPayload, "\n")); got != procurementdomain.PayloadPreviewMaxLines {
+		t.Fatalf("preview lines = %d, want %d", got, procurementdomain.PayloadPreviewMaxLines)
 	}
 }
 
