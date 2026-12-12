@@ -120,7 +120,6 @@
                     <img v-if="group.categoryIcon" :src="getImageUrl(group.categoryIcon)"
                       :alt="group.categoryName" loading="lazy" class="h-5 w-5 rounded object-cover flex-shrink-0" />
                     <span class="text-sm font-semibold text-foreground truncate">{{ group.categoryName }}</span>
-                    <span class="text-xs text-muted-foreground">({{ group.products.length }})</span>
                   </div>
                   <div class="space-y-2">
                     <ProductListItem
@@ -334,9 +333,6 @@
             <span class="w-full truncate text-[11px] font-medium tracking-[-0.01em] text-foreground sm:text-[12.5px]">
               {{ tile.label }}
             </span>
-            <span class="sr-only">
-              {{ tile.count > 0 ? t('home.categories.count', { count: tile.count }) : t('home.categories.comingSoon') }}
-            </span>
           </RouterLink>
         </div>
       </section>
@@ -400,15 +396,6 @@
               <span class="min-w-0 flex-1">
                 <span class="flex min-w-0 items-center gap-2">
                   <span class="truncate text-[18px] font-bold text-foreground md:text-[20px]">{{ catName(stat.group) }}</span>
-                  <span class="flex-none rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#74797f] ring-1 ring-black/[0.04] dark:bg-white/5 dark:text-white/45 dark:ring-white/10">
-                    {{ stat.count }}
-                  </span>
-                </span>
-                <span class="mt-1 block text-[12px] text-muted-foreground">
-                  {{ stat.count > 0 ? t('home.categories.count', { count: stat.count }) : t('home.categories.comingSoon') }}
-                </span>
-                <span v-if="stat.minPrice !== null" class="mt-3 block text-[13px] font-bold text-[#df3328] dark:text-[#ff8981]">
-                  {{ t('home.categories.from', { price: formatPrice(stat.minPrice, siteCurrency) }) }}
                 </span>
               </span>
               <span class="grid h-8 w-8 flex-none place-items-center rounded-full border border-black/[0.06] bg-white text-[#1a1a1a] transition duration-300 group-hover:border-[#1a1a1a] group-hover:bg-[#1a1a1a] group-hover:text-white dark:border-white/10 dark:bg-white/5 dark:text-white/70 dark:group-hover:bg-white dark:group-hover:text-[#111]">
