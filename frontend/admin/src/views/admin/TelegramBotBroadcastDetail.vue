@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import DOMPurify from 'dompurify'
 import { adminAPI } from '@/api/admin'
 import type { AdminTelegramBroadcast } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,12 @@ const broadcastId = computed(() => Number(route.params.id))
 
 const loading = ref(false)
 const broadcast = ref<AdminTelegramBroadcast | null>(null)
+const broadcastMessageHtml = computed(() => DOMPurify.sanitize(String(broadcast.value?.message_html || ''), {
+  USE_PROFILES: { html: true },
+  ALLOW_DATA_ATTR: false,
+  FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed', 'script'],
+  FORBID_ATTR: ['style'],
+}))
 
 const formatRecipientType = (value: string) =>
   value === 'specific' ? t('telegramBot.broadcasts.recipientTypeSpecific') : t('telegramBot.broadcasts.recipientTypeAll')
@@ -146,7 +153,7 @@ onMounted(() => {
         </CardHeader>
         <CardContent>
           <div class="rounded-md border bg-muted/50 p-4">
-            <div class="prose prose-sm max-w-none dark:prose-invert break-words whitespace-pre-wrap" v-html="broadcast.message_html" />
+            <div class="prose prose-sm max-w-none dark:prose-invert break-words whitespace-pre-wrap" v-html="broadcastMessageHtml" />
           </div>
         </CardContent>
       </Card>

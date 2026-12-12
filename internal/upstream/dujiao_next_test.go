@@ -245,3 +245,70 @@ func TestAdapterSharesPackageLevelLimiter(t *testing.T) {
 		t.Fatalf("被限速时不应发出请求，实际发出 %d 次", got)
 	}
 }
+
+func TestResolveImageURLRestrictsDownloadsToUpstreamHost(t *testing.T) {
+	const base = "https://haopu.cc"
+
+	for _, raw := range []string{
+		"/assets/cache/general/image/a.png",
+		"https://haopu.cc/assets/cache/general/image/b.png",
+	} {
+		got, err := resolveImageURL(base, raw)
+		if err != nil {
+			t.Fatalf("resolveImageURL(%q): %v", raw, err)
+		}
+		if !strings.HasPrefix(got, "https://haopu.cc/") {
+			t.Fatalf("resolveImageURL(%q) = %q", raw, got)
+		}
+	}
+
+	for _, raw := range []string{
+		"http://127.0.0.1/admin",
+		"http://169.254.169.254/latest/meta-data/",
+		"https://evil.example/image.png",
+		"javascript:alert(1)",
+		"https://user:p@haopu.cc/image.png",
+	} {
+		if _, err := resolveImageURL(base, raw); err == nil {
+			t.Fatalf("resolveImageURL(%q) 应被拒绝", raw)
+		}
+	}
+}
+
+func TestSafeImageExtensionOnlyAllowsImageSuffixes(t *testing.T) {
+	cases := map[string]string{
+		"https://haopu.cc/a.png?x=1":       ".png",
+		"https://haopu.cc/a.JPEG":          ".jpeg",
+		"https://haopu.cc/a.html":          ".jpg",
+		"https://haopu.cc/a.svg":           ".jpg",
+		"https://haopu.cc/a.php?f=x.html":  ".jpg",
+		"https://haopu.cc/a.webp#fragment": ".webp",
+	}
+	for raw, want := range cases {
+		if got := safeImageExtension(raw); got != want {
+			t.Fatalf("safeImageExtension(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestDownloadImageRejectsCrossHostRedirect(t *testing.T) {
+	var targetHits int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&targetHits, 1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("not-reached"))
+	}))
+	defer target.Close()
+
+	adapter, closeServer := newTestAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/leak.png", http.StatusFound)
+	})
+	defer closeServer()
+
+	if _, err := adapter.DownloadImage(context.Background(), "/redirect.png"); err == nil {
+		t.Fatal("跨主机重定向应被拒绝")
+	}
+	if hits := atomic.LoadInt32(&targetHits); hits != 0 {
+		t.Fatalf("重定向目标被访问了 %d 次", hits)
+	}
+}

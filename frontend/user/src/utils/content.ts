@@ -1,4 +1,18 @@
+import DOMPurify from 'dompurify'
 import { getImageUrl } from './image'
+
+const sanitizeHtmlForDisplay = (html: string): string => {
+    if (typeof window === 'undefined') {
+        return ''
+    }
+
+    return DOMPurify.sanitize(html, {
+        USE_PROFILES: { html: true },
+        ALLOW_DATA_ATTR: false,
+        FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed'],
+        FORBID_ATTR: ['style'],
+    })
+}
 
 /**
  * 将 HTML 内容中的图片路径转换为显示用的绝对路径
@@ -9,9 +23,10 @@ export function processHtmlForDisplay(html: string): string {
 
     // 匹配 src="/uploads/..."，支持单引号和双引号
     // 使用非贪婪匹配 .*?
-    return html.replace(/src=["'](\/uploads\/.*?)["']/g, (_, path) => {
+    const withImages = html.replace(/src=["'](\/uploads\/.*?)["']/g, (_, path) => {
         return `src="${getImageUrl(path)}"`
     })
+    return sanitizeHtmlForDisplay(withImages)
 }
 
 /**

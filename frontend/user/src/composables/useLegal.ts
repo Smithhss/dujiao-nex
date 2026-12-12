@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
 import { usePageSeo } from './usePageSeo'
 import { getDefaultLegal, type LegalSection } from '../data/defaultLegal'
+import { processHtmlForDisplay } from '../utils/content'
 
 type ConfiguredLegal = {
   html: string
@@ -19,13 +20,14 @@ const normalizeHeadingId = (value: string, index: number) => {
 }
 
 const prepareConfiguredLegal = (html: string): ConfiguredLegal => {
+  const safeHtml = processHtmlForDisplay(html)
   if (typeof DOMParser === 'undefined') {
-    return { html, sections: [] }
+    return { html: safeHtml, sections: [] }
   }
 
-  const document = new DOMParser().parseFromString(`<article>${html}</article>`, 'text/html')
+  const document = new DOMParser().parseFromString(`<article>${safeHtml}</article>`, 'text/html')
   const root = document.querySelector('article')
-  if (!root) return { html, sections: [] }
+  if (!root) return { html: safeHtml, sections: [] }
 
   const usedIds = new Map<string, number>()
   const sections = Array.from(root.querySelectorAll<HTMLHeadingElement>('h1, h2, h3')).map((heading, index) => {
